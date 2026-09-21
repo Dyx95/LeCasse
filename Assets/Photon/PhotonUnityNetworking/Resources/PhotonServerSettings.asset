@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: PhotonServerSettings
   m_EditorClassIdentifier: PhotonUnityNetworking::Photon.Pun.ServerSettings
   AppSettings:
-    AppIdRealtime: c4897766-dce8-4ba6-b0d5-ee497c6af936
+    AppIdRealtime: a726d9dc-8da4-4b2b-b2f7-002aadba07cd
     AppIdFusion: 
     AppIdChat: 
     AppIdVoice: 
@@ -42,5 +42,5 @@ MonoBehaviour:
   - RespawnSpaceship
   - RpcPuzzleSolved
   DisableAutoOpenWizard: 1
-  ShowSettings: 0
+  ShowSettings: 1
   DevRegionSetOnce: 0
