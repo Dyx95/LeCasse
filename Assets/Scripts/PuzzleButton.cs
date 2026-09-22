@@ -54,6 +54,7 @@ public class PuzzleButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
             case Kind.Close:
                 var panels = GetComponentInParent<PuzzlePanels>();
                 if (panels != null) panels.CloseAll();
+                if (InspectionController.Instance != null) InspectionController.Instance.Exit();
                 break;
             case Kind.CutWire: if (pm != null) pm.CutWire(param); break;
             case Kind.SafeSymbol: if (pm != null) pm.EnterSymbol(param); break;

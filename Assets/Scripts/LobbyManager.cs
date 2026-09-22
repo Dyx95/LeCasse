@@ -5,33 +5,53 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Lobby : connexion à Photon, création/entrée dans une room à 2 joueurs identifiée par un code,
-/// attente du partenaire, puis chargement de la scène Game chez les deux joueurs.
-/// Un bouton permet aussi de lancer la partie en local (un seul appareil, pour tester).
+/// Écran d'accueil : connexion à Photon, création ou entrée dans une room à 2 joueurs
+/// identifiée par un code à 5 caractères, saisie du nom du joueur, puis chargement de la
+/// scène Game chez les deux joueurs une fois la room pleine. Voir aussi LobbyScreens (écrans)
+/// et LobbyButton (boutons).
 /// </summary>
 public class LobbyManager : MonoBehaviourPunCallbacks
 {
-    public Button joinButton;
-    public Text joinLabel;
-    public Button localButton;
-    public InputField codeInput;
-    public Text statusText;
+    public static LobbyManager Instance { get; private set; }
 
+    enum PendingAction { None, Join, Create }
+
+    [Header("Rejoindre")]
+    public InputField joinNameInput;
+    public InputField joinCodeInput;
+    public Text joinStatusText;
+
+    [Header("Créer")]
+    public InputField createNameInput;
+    public Text createdCodeText;
+    public Text createStatusText;
+
+    [Header("Commun")]
+    public Text connectionStatusText;
     public string gameScene = "Game";
     [Tooltip("Région fixe : évite que deux joueurs tombent sur des régions différentes et ne se voient pas.")]
     public string fixedRegion = "eu";
 
     const string RoomPrefix = "LeCasse_";
+    const string NameKey = "Options.PlayerName";
+    const string CodeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sans O/0 ni I/1, pour éviter les confusions
+
+    PendingAction pending = PendingAction.None;
+    string pendingCode = "";
+
+    void Awake() => Instance = this;
+    void OnDestroy() { if (Instance == this) Instance = null; }
 
     void Start()
     {
-        joinButton.onClick.AddListener(OnJoinPressed);
-        if (localButton != null) localButton.onClick.AddListener(() => SceneManager.LoadScene(gameScene));
+        string savedName = PlayerPrefs.GetString(NameKey, "");
+        if (joinNameInput != null) joinNameInput.text = savedName;
+        if (createNameInput != null) createNameInput.text = savedName;
+        RegenerateCode();
 
         if (string.IsNullOrEmpty(PhotonNetwork.PhotonServerSettings.AppSettings.AppIdRealtime))
         {
-            SetStatus("App ID Photon manquant.\nRenseignez-le dans Assets/Photon/PhotonUnityNetworking/Resources/PhotonServerSettings.");
-            joinButton.interactable = false;
+            SetConnectionStatus("App ID Photon manquant.");
             return;
         }
 
@@ -40,75 +60,106 @@ public class LobbyManager : MonoBehaviourPunCallbacks
 
         if (PhotonNetwork.InRoom)
         {
-            PhotonNetwork.LeaveRoom(); // retour depuis une partie : OnConnectedToMaster suivra
-            SetStatus("Retour au lobby...");
-            joinButton.interactable = false;
+            PhotonNetwork.LeaveRoom(); // retour depuis une partie : la connexion au master reste active
         }
         else if (PhotonNetwork.IsConnectedAndReady)
         {
-            SetReady();
+            SetConnectionStatus("Connecté");
         }
         else
         {
-            SetStatus("Connexion...");
-            joinButton.interactable = false;
+            SetConnectionStatus("Connexion...");
             var settings = PhotonNetwork.PhotonServerSettings.AppSettings.CopyTo(new AppSettings());
             settings.FixedRegion = fixedRegion;
             PhotonNetwork.ConnectUsingSettings(settings);
         }
     }
 
-    void OnJoinPressed()
+    public void RegenerateCode()
     {
-        if (PhotonNetwork.InRoom)
+        var chars = new char[5];
+        for (int i = 0; i < chars.Length; i++) chars[i] = CodeChars[Random.Range(0, CodeChars.Length)];
+        if (createdCodeText != null) createdCodeText.text = new string(chars);
+    }
+
+    public void PlayLocal() => SceneManager.LoadScene(gameScene);
+
+    public void ConfirmJoin()
+    {
+        string name = SavePlayerName(joinNameInput);
+        string code = joinCodeInput != null ? joinCodeInput.text.Trim().ToUpperInvariant() : "";
+
+        if (string.IsNullOrEmpty(name)) { SetJoinStatus("Entrez un nom de joueur."); return; }
+        if (string.IsNullOrEmpty(code)) { SetJoinStatus("Entrez le code de la salle."); return; }
+
+        PhotonNetwork.NickName = name;
+        pending = PendingAction.Join;
+        pendingCode = code;
+        SetJoinStatus("Connexion...");
+        TryRunPending();
+    }
+
+    public void ConfirmCreate()
+    {
+        string name = SavePlayerName(createNameInput);
+        string code = createdCodeText != null ? createdCodeText.text : "";
+
+        if (string.IsNullOrEmpty(name)) { SetCreateStatus("Entrez un nom de joueur."); return; }
+
+        PhotonNetwork.NickName = name;
+        pending = PendingAction.Create;
+        pendingCode = code;
+        SetCreateStatus("Connexion...");
+        TryRunPending();
+    }
+
+    string SavePlayerName(InputField field)
+    {
+        string name = field != null ? field.text.Trim() : "";
+        if (!string.IsNullOrEmpty(name)) PlayerPrefs.SetString(NameKey, name);
+        return name;
+    }
+
+    void TryRunPending()
+    {
+        if (pending == PendingAction.None) return;
+        if (!PhotonNetwork.IsConnectedAndReady)
         {
-            PhotonNetwork.LeaveRoom();
-            return;
+            SetConnectionStatus("Connexion...");
+            return; // OnConnectedToMaster relaiera
         }
 
-        string code = codeInput != null ? codeInput.text.Trim().ToUpperInvariant() : "";
-        if (code.Length == 0) code = "DEFAUT";
+        if (pending == PendingAction.Join)
+            PhotonNetwork.JoinRoom(RoomPrefix + pendingCode);
+        else if (pending == PendingAction.Create)
+            PhotonNetwork.CreateRoom(RoomPrefix + pendingCode, new RoomOptions { MaxPlayers = 2 });
 
-        joinButton.interactable = false;
-        SetStatus($"Connexion à la partie {code}...");
-        PhotonNetwork.JoinOrCreateRoom(RoomPrefix + code, new RoomOptions { MaxPlayers = 2 }, TypedLobby.Default);
+        pending = PendingAction.None;
     }
 
-    void SetReady()
-    {
-        joinButton.interactable = true;
-        if (joinLabel != null) joinLabel.text = "JOUER EN LIGNE";
-        SetStatus("Connecté. Entrez un code de partie identique sur les deux appareils.");
-    }
-
-    void SetStatus(string message)
-    {
-        if (statusText != null) statusText.text = message;
-    }
+    void SetConnectionStatus(string s) { if (connectionStatusText != null) connectionStatusText.text = s; }
+    void SetJoinStatus(string s) { if (joinStatusText != null) joinStatusText.text = s; }
+    void SetCreateStatus(string s) { if (createStatusText != null) createStatusText.text = s; }
 
     // ---------- Callbacks Photon ----------
 
-    public override void OnConnectedToMaster() => SetReady();
-
-    public override void OnJoinedRoom()
+    public override void OnConnectedToMaster()
     {
-        joinButton.interactable = true;
-        if (joinLabel != null) joinLabel.text = "ANNULER";
-
-        if (PhotonNetwork.CurrentRoom.PlayerCount < 2)
-            SetStatus("En attente du 2e joueur...");
-        else
-            SetStatus("Partenaire trouvé, lancement...");
-        // Si la room est déjà pleine, c'est le master qui lance via OnPlayerEnteredRoom (déclenché chez lui).
+        SetConnectionStatus("Connecté");
+        TryRunPending();
     }
 
-    public override void OnPlayerEnteredRoom(Player newPlayer)
-    {
-        if (PhotonNetwork.CurrentRoom.PlayerCount < 2) return;
+    public override void OnJoinedRoom() => UpdateRoomStatus();
+    public override void OnPlayerEnteredRoom(Player newPlayer) => UpdateRoomStatus();
 
-        SetStatus("Partenaire trouvé, lancement...");
-        joinButton.interactable = false;
-        if (PhotonNetwork.IsMasterClient)
+    void UpdateRoomStatus()
+    {
+        bool full = PhotonNetwork.CurrentRoom.PlayerCount >= 2;
+        string msg = full ? "Partenaire trouvé, lancement..." : "En attente du 2e joueur...";
+        SetJoinStatus(msg);
+        SetCreateStatus(PhotonNetwork.IsMasterClient && !full ? "Salle créée. " + msg : msg);
+
+        if (full && PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom.IsOpen)
         {
             PhotonNetwork.CurrentRoom.IsOpen = false; // plus personne ne peut entrer
             PhotonNetwork.LoadLevel(gameScene);
@@ -117,25 +168,28 @@ public class LobbyManager : MonoBehaviourPunCallbacks
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
-        SetStatus("Le partenaire est parti. En attente du 2e joueur...");
-        joinButton.interactable = true;
+        SetJoinStatus("Le partenaire est parti. En attente...");
+        SetCreateStatus("Le partenaire est parti. En attente...");
     }
 
     public override void OnLeftRoom()
     {
-        if (joinLabel != null) joinLabel.text = "JOUER EN LIGNE";
-        SetStatus("Partie quittée.");
+        SetConnectionStatus(PhotonNetwork.IsConnectedAndReady ? "Connecté" : "Connexion...");
     }
 
     public override void OnJoinRoomFailed(short returnCode, string message)
     {
-        SetStatus($"Impossible de rejoindre : {message}");
-        joinButton.interactable = true;
+        SetJoinStatus("Salle introuvable. Vérifiez le code.");
+    }
+
+    public override void OnCreateRoomFailed(short returnCode, string message)
+    {
+        SetCreateStatus("Ce code est déjà utilisé, réessayez.");
+        RegenerateCode();
     }
 
     public override void OnDisconnected(DisconnectCause cause)
     {
-        SetStatus($"Déconnecté ({cause}).");
-        joinButton.interactable = false;
+        SetConnectionStatus($"Déconnecté ({cause})");
     }
 }

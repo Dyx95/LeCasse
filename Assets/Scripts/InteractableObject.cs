@@ -11,6 +11,8 @@ public class InteractableObject : MonoBehaviour
     [SerializeField] string displayName = "Objet";
     [Tooltip("ZoomZone : identifiant du panneau à ouvrir (voir PuzzlePanels).")]
     [SerializeField] string panelId = "";
+    [Tooltip("Optionnel : point de vue depuis lequel basculer en Mode Inspection (voir InspectionController). Si vide, pas d'inspection, juste le panneau.")]
+    [SerializeField] Transform inspectFrom;
 
     [Tooltip("Appelé à chaque interaction (ex : ouvrir le Mode Inspection).")]
     public UnityEvent<InteractableObject> onInteracted;
@@ -29,6 +31,9 @@ public class InteractableObject : MonoBehaviour
             gameObject.SetActive(false);
             return;
         }
+
+        if (inspectFrom != null && InspectionController.Instance != null)
+            InspectionController.Instance.Enter(inspectFrom, transform);
 
         if (!string.IsNullOrEmpty(panelId) && PuzzlePanels.Current != null)
             PuzzlePanels.Current.Open(panelId);

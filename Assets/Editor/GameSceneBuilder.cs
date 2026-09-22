@@ -1,3 +1,4 @@
+using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEditor;
@@ -12,7 +13,50 @@ using UnityEngine.InputSystem.UI;
 public static class GameSceneBuilder
 {
     static Font font;
+    static Sprite circleSprite;
     static readonly Color Red = new Color(0.8f, 0.15f, 0.15f);
+
+    /// <summary>
+    /// Génère (ou réutilise) un disque plein blanc antialiasé et l'importe comme Sprite.
+    /// Nécessaire pour le joystick circulaire : les sprites UI intégrés "legacy" de Unity
+    /// (UI/Skin/Knob.psd) n'existent plus dans les versions récentes de l'éditeur.
+    /// </summary>
+    static Sprite EnsureCircleSprite()
+    {
+        const string path = "Assets/Generated/circle.png";
+        if (!AssetDatabase.IsValidFolder("Assets/Generated"))
+            AssetDatabase.CreateFolder("Assets", "Generated");
+
+        const int size = 256;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        var center = new Vector2(size / 2f, size / 2f);
+        float radius = size / 2f - 2f; // petite marge pour l'antialiasing du bord
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dist = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), center);
+                float alpha = Mathf.Clamp01(radius - dist + 1f);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+        tex.SetPixels(pixels);
+        tex.Apply();
+
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+        AssetDatabase.ImportAsset(path);
+
+        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        importer.textureType = TextureImporterType.Sprite;
+        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.alphaIsTransparency = true;
+        importer.mipmapEnabled = false;
+        importer.SaveAndReimport();
+
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
 
     // ---------- Helpers UI ----------
     static Text MakeText(Transform parent, string name, string content, int size, Vector2 anchor, Vector2 pos, Vector2 dim)
@@ -53,17 +97,139 @@ public static class GameSceneBuilder
         return canvas;
     }
 
-    static GameObject MakeButton(Transform parent, string name, string label, Vector2 anchor, Vector2 pos, Vector2 dim, Color color, PuzzleButton.Kind kind, int param)
+    static GameObject MakeButtonBase(Transform parent, string name, string label, Vector2 anchor, Vector2 pos, Vector2 dim, Color color)
     {
-        var go = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(Button), typeof(PuzzleButton));
+        var go = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(Button));
         go.transform.SetParent(parent, false);
         var rt = (RectTransform)go.transform;
         rt.anchorMin = rt.anchorMax = anchor; rt.anchoredPosition = pos; rt.sizeDelta = dim;
         go.GetComponent<UnityEngine.UI.Image>().color = color;
-        var pb = go.GetComponent<PuzzleButton>();
-        pb.kind = kind; pb.param = param;
         MakeText(go.transform, "Label", label, 40, new Vector2(0.5f, 0.5f), Vector2.zero, dim);
         return go;
+    }
+
+    static GameObject MakeButton(Transform parent, string name, string label, Vector2 anchor, Vector2 pos, Vector2 dim, Color color, PuzzleButton.Kind kind, int param)
+    {
+        var go = MakeButtonBase(parent, name, label, anchor, pos, dim, color);
+        var pb = go.AddComponent<PuzzleButton>();
+        pb.kind = kind; pb.param = param;
+        return go;
+    }
+
+    static GameObject MakeLobbyButton(Transform parent, string name, string label, Vector2 anchor, Vector2 pos, Vector2 dim, Color color, LobbyButton.Kind kind, string screenId)
+    {
+        var go = MakeButtonBase(parent, name, label, anchor, pos, dim, color);
+        var lb = go.AddComponent<LobbyButton>();
+        lb.kind = kind; lb.screenId = screenId;
+        return go;
+    }
+
+    static GameObject MakeBackButton(Transform parent)
+    {
+        return MakeLobbyButton(parent, "BoutonRetour", "Retour", new Vector2(0, 1), new Vector2(170, -80), new Vector2(280, 100),
+                               new Color(0.3f, 0.3f, 0.35f), LobbyButton.Kind.OpenScreen, "main");
+    }
+
+    static void StretchFull(RectTransform rt)
+    {
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+    }
+
+    static InputField MakeInput(Transform parent, string name, string placeholderText, Vector2 anchor, Vector2 pos, Vector2 dim, int charLimit)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(InputField));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        rt.anchorMin = rt.anchorMax = anchor; rt.anchoredPosition = pos; rt.sizeDelta = dim;
+        go.GetComponent<UnityEngine.UI.Image>().color = new Color(1, 1, 1, 0.15f);
+
+        var textDim = dim - new Vector2(40, 20);
+        var text = MakeText(go.transform, "Text", "", 44, new Vector2(0.5f, 0.5f), Vector2.zero, textDim);
+        text.alignment = TextAnchor.MiddleLeft;
+        var placeholder = MakeText(go.transform, "Placeholder", placeholderText, 44, new Vector2(0.5f, 0.5f), Vector2.zero, textDim);
+        placeholder.alignment = TextAnchor.MiddleLeft;
+        placeholder.color = new Color(1, 1, 1, 0.4f);
+
+        var input = go.GetComponent<InputField>();
+        input.textComponent = text;
+        input.placeholder = placeholder;
+        input.characterLimit = charLimit;
+        return input;
+    }
+
+    static Slider MakeSlider(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 dim, VolumeSlider.Target target)
+    {
+        var root = new GameObject(name, typeof(RectTransform), typeof(Slider));
+        root.transform.SetParent(parent, false);
+        var rt = (RectTransform)root.transform;
+        rt.anchorMin = rt.anchorMax = anchor; rt.anchoredPosition = pos; rt.sizeDelta = dim;
+
+        var bg = new GameObject("Background", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        bg.transform.SetParent(root.transform, false);
+        StretchFull((RectTransform)bg.transform);
+        bg.GetComponent<UnityEngine.UI.Image>().color = new Color(1, 1, 1, 0.15f);
+
+        var fillArea = new GameObject("Fill Area", typeof(RectTransform));
+        fillArea.transform.SetParent(root.transform, false);
+        var fart = (RectTransform)fillArea.transform;
+        fart.anchorMin = new Vector2(0f, 0.25f); fart.anchorMax = new Vector2(1f, 0.75f);
+        fart.offsetMin = new Vector2(10, 0); fart.offsetMax = new Vector2(-10, 0);
+
+        var fill = new GameObject("Fill", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        fill.transform.SetParent(fillArea.transform, false);
+        var frt = (RectTransform)fill.transform;
+        StretchFull(frt);
+        fill.GetComponent<UnityEngine.UI.Image>().color = Red;
+
+        var handleArea = new GameObject("Handle Slide Area", typeof(RectTransform));
+        handleArea.transform.SetParent(root.transform, false);
+        var hart = (RectTransform)handleArea.transform;
+        hart.anchorMin = Vector2.zero; hart.anchorMax = Vector2.one; hart.offsetMin = new Vector2(10, 0); hart.offsetMax = new Vector2(-10, 0);
+
+        var handle = new GameObject("Handle", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        handle.transform.SetParent(handleArea.transform, false);
+        var hrt = (RectTransform)handle.transform;
+        hrt.sizeDelta = new Vector2(30, dim.y);
+        hrt.anchorMin = hrt.anchorMax = new Vector2(0.8f, 0.5f);
+        handle.GetComponent<UnityEngine.UI.Image>().color = Color.white;
+
+        var slider = root.GetComponent<Slider>();
+        slider.targetGraphic = handle.GetComponent<UnityEngine.UI.Image>();
+        slider.fillRect = frt;
+        slider.handleRect = hrt;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 0f; slider.maxValue = 1f; slider.value = 0.8f;
+
+        var vs = root.AddComponent<VolumeSlider>();
+        vs.target = target;
+        return slider;
+    }
+
+    static Toggle MakeToggle(Transform parent, string name, Vector2 anchor, Vector2 pos)
+    {
+        var root = new GameObject(name, typeof(RectTransform), typeof(Toggle));
+        root.transform.SetParent(parent, false);
+        var rt = (RectTransform)root.transform;
+        rt.anchorMin = rt.anchorMax = anchor; rt.anchoredPosition = pos; rt.sizeDelta = new Vector2(80, 80);
+
+        var bg = new GameObject("Background", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        bg.transform.SetParent(root.transform, false);
+        StretchFull((RectTransform)bg.transform);
+        bg.GetComponent<UnityEngine.UI.Image>().color = new Color(1, 1, 1, 0.15f);
+
+        var check = new GameObject("Checkmark", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        check.transform.SetParent(bg.transform, false);
+        var crt = (RectTransform)check.transform;
+        crt.anchorMin = new Vector2(0.2f, 0.2f); crt.anchorMax = new Vector2(0.8f, 0.8f); crt.offsetMin = Vector2.zero; crt.offsetMax = Vector2.zero;
+        check.GetComponent<UnityEngine.UI.Image>().color = Red;
+
+        var toggle = root.GetComponent<Toggle>();
+        toggle.targetGraphic = bg.GetComponent<UnityEngine.UI.Image>();
+        toggle.graphic = check.GetComponent<UnityEngine.UI.Image>();
+        toggle.isOn = false;
+
+        root.AddComponent<MuteToggle>();
+        return toggle;
     }
 
     static GameObject MakePanel(Transform parent, string id, string title)
@@ -147,10 +313,51 @@ public static class GameSceneBuilder
         return p;
     }
 
+    /// <summary>Ajoute le chat (bouton + panneau) à un HUD. Ajouté après les panneaux d'énigmes pour rester au-dessus.</summary>
+    /// <summary>
+    /// Ajoute le bouton et le panneau de chat à un parent. Appelé une seule fois sur le canvas
+    /// UI_Partage (ordre de tri au-dessus des HUD) pour qu'il reste toujours cliquable, y compris
+    /// quand un panneau d'énigme plein écran est ouvert.
+    /// </summary>
+    static void AddChatUI(Transform hud)
+    {
+        var half = new Vector2(0.5f, 0.5f);
+        var blue = new Color(0.2f, 0.35f, 0.55f);
+
+        // Coin bas-droit d'UI_Partage : libre (Chrono en haut-centre, Statut en haut-droite,
+        // Changer de rôle en haut-gauche, Toast en bas-centre).
+        var toggle = MakeButtonBase(hud, "BoutonChat", "Chat", new Vector2(1, 0), new Vector2(-150, 70), new Vector2(240, 100), blue);
+
+        var panelGo = new GameObject("ChatPanel", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        panelGo.transform.SetParent(hud, false);
+        var prt = (RectTransform)panelGo.transform;
+        prt.anchorMin = prt.anchorMax = new Vector2(1, 0);
+        prt.anchoredPosition = new Vector2(-480, 400);
+        prt.sizeDelta = new Vector2(900, 560);
+        panelGo.GetComponent<UnityEngine.UI.Image>().color = new Color(0.03f, 0.03f, 0.06f, 0.9f);
+        panelGo.SetActive(false);
+
+        MakeText(panelGo.transform, "Titre", "CHAT", 44, half, new Vector2(0, 230), new Vector2(840, 80));
+
+        var view = MakeText(panelGo.transform, "Historique", "", 32, half, new Vector2(0, 40), new Vector2(840, 300));
+        view.alignment = TextAnchor.LowerLeft;
+        view.gameObject.AddComponent<ChatView>();
+
+        var input = MakeInput(panelGo.transform, "Champ", "Message...", half, new Vector2(-150, -220), new Vector2(560, 100), 120);
+
+        var sendBtn = MakeButtonBase(panelGo.transform, "BoutonEnvoyer", "Envoyer", half, new Vector2(310, -220), new Vector2(220, 100), Red);
+        var sendComp = sendBtn.AddComponent<ChatSendButton>();
+        sendComp.input = input;
+
+        var pt = toggle.AddComponent<PanelToggle>();
+        pt.panel = panelGo;
+    }
+
     [MenuItem("Le Casse/Construire les scènes")]
     public static void BuildAll()
     {
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        circleSprite = EnsureCircleSprite();
         BuildGame();
         BuildLobby();
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity");
@@ -166,6 +373,7 @@ public static class GameSceneBuilder
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var half = new Vector2(0.5f, 0.5f);
+        var grey = new Color(0.3f, 0.3f, 0.35f);
 
         var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         cam.tag = "MainCamera";
@@ -176,37 +384,87 @@ public static class GameSceneBuilder
         var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
 
-        var canvas = MakeCanvas("Canvas", null, 0);
-        MakeText(canvas.transform, "Title", "LE CASSE", 120, half, new Vector2(0, 380), new Vector2(1200, 200));
-        var status = MakeText(canvas.transform, "StatusText", "", 40, half, new Vector2(0, 40), new Vector2(1600, 180));
+        // Regroupe les managers de logique (pas d'affichage) pour une hiérarchie lisible.
+        var managersLobby = new GameObject("_Managers");
 
-        // Champ "code de partie"
-        var inputGo = new GameObject("CodeInput", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(InputField));
-        inputGo.transform.SetParent(canvas.transform, false);
-        var irt = (RectTransform)inputGo.transform;
-        irt.anchorMin = irt.anchorMax = half; irt.anchoredPosition = new Vector2(0, 230); irt.sizeDelta = new Vector2(700, 110);
-        inputGo.GetComponent<UnityEngine.UI.Image>().color = new Color(1, 1, 1, 0.15f);
-        var inputText = MakeText(inputGo.transform, "Text", "", 52, half, Vector2.zero, new Vector2(660, 100));
-        inputText.supportRichText = false;
-        var placeholder = MakeText(inputGo.transform, "Placeholder", "Code de la partie", 44, half, Vector2.zero, new Vector2(660, 100));
-        placeholder.color = new Color(1, 1, 1, 0.4f);
-        var input = inputGo.GetComponent<InputField>();
-        input.textComponent = inputText;
-        input.placeholder = placeholder;
-        input.characterLimit = 12;
-        inputText.raycastTarget = true;
+        // Musique persistante (aucun clip par défaut : glissez-en un plus tard sur son AudioSource)
+        var musicGo = new GameObject("MusicManager", typeof(AudioSource), typeof(MusicManager));
+        musicGo.transform.SetParent(managersLobby.transform, false);
 
-        var btn = MakeButton(canvas.transform, "JoinButton", "JOUER EN LIGNE", half, new Vector2(0, -170), new Vector2(700, 130), Red, PuzzleButton.Kind.Close, 0);
-        Object.DestroyImmediate(btn.GetComponent<PuzzleButton>());
-        var localBtn = MakeButton(canvas.transform, "LocalButton", "Jouer en local (test)", half, new Vector2(0, -340), new Vector2(700, 100), new Color(0.3f, 0.3f, 0.35f), PuzzleButton.Kind.Close, 0);
-        Object.DestroyImmediate(localBtn.GetComponent<PuzzleButton>());
+        var root = MakeCanvas("Canvas", null, 0);
 
-        var lobby = new GameObject("LobbyManager").AddComponent<LobbyManager>();
-        lobby.joinButton = btn.GetComponent<Button>();
-        lobby.joinLabel = btn.transform.Find("Label").GetComponent<Text>();
-        lobby.localButton = localBtn.GetComponent<Button>();
-        lobby.codeInput = input;
-        lobby.statusText = status;
+        var screensRoot = new GameObject("Screens", typeof(RectTransform));
+        screensRoot.transform.SetParent(root.transform, false);
+        StretchFull((RectTransform)screensRoot.transform);
+
+        // ===== Écran principal =====
+        var main = new GameObject("Screen_main", typeof(RectTransform));
+        main.transform.SetParent(screensRoot.transform, false);
+        StretchFull((RectTransform)main.transform);
+        MakeText(main.transform, "Title", "LE CASSE", 130, half, new Vector2(0, 250), new Vector2(1400, 220));
+        MakeLobbyButton(main.transform, "BoutonRejoindre", "Rejoindre partie", half, new Vector2(0, -60), new Vector2(600, 130), Red, LobbyButton.Kind.OpenScreen, "join");
+        MakeLobbyButton(main.transform, "BoutonCreer", "Créer partie", half, new Vector2(0, -220), new Vector2(600, 130), Red, LobbyButton.Kind.OpenScreen, "create");
+        MakeLobbyButton(main.transform, "BoutonOptions", "Options", half, new Vector2(0, -380), new Vector2(600, 130), grey, LobbyButton.Kind.OpenScreen, "options");
+
+        // ===== Écran Rejoindre =====
+        var join = new GameObject("Screen_join", typeof(RectTransform));
+        join.transform.SetParent(screensRoot.transform, false);
+        StretchFull((RectTransform)join.transform);
+        MakeBackButton(join.transform);
+        MakeText(join.transform, "Title", "REJOINDRE UNE PARTIE", 70, half, new Vector2(0, 320), new Vector2(1400, 140));
+        var joinName = MakeInput(join.transform, "NomJoueur", "Nom du joueur", half, new Vector2(0, 120), new Vector2(700, 110), 20);
+        var joinCode = MakeInput(join.transform, "CodeSalle", "Code de la salle", half, new Vector2(0, -20), new Vector2(700, 110), 5);
+        MakeLobbyButton(join.transform, "BoutonConfirmerRejoindre", "Rejoindre", half, new Vector2(0, -170), new Vector2(500, 130), Red, LobbyButton.Kind.ConfirmJoin, "");
+        var joinStatus = MakeText(join.transform, "Statut", "", 36, half, new Vector2(0, -330), new Vector2(1400, 100));
+
+        // ===== Écran Créer =====
+        var create = new GameObject("Screen_create", typeof(RectTransform));
+        create.transform.SetParent(screensRoot.transform, false);
+        StretchFull((RectTransform)create.transform);
+        MakeBackButton(create.transform);
+        MakeText(create.transform, "Title", "CRÉER UNE PARTIE", 70, half, new Vector2(0, 320), new Vector2(1400, 140));
+        MakeText(create.transform, "CodeLabel", "Code de la salle :", 34, half, new Vector2(0, 190), new Vector2(700, 60));
+        var codeText = MakeText(create.transform, "Code", "-----", 90, half, new Vector2(0, 90), new Vector2(700, 140));
+        MakeLobbyButton(create.transform, "BoutonRegenerer", "Regénérer le code", half, new Vector2(0, 0), new Vector2(500, 90), grey, LobbyButton.Kind.RegenerateCode, "");
+        var createName = MakeInput(create.transform, "NomJoueur", "Nom du joueur", half, new Vector2(0, -110), new Vector2(700, 110), 20);
+        MakeLobbyButton(create.transform, "BoutonConfirmerCreer", "Créer la salle", half, new Vector2(0, -250), new Vector2(500, 130), Red, LobbyButton.Kind.ConfirmCreate, "");
+        var createStatus = MakeText(create.transform, "Statut", "", 36, half, new Vector2(0, -380), new Vector2(1400, 100));
+
+        // ===== Écran Options =====
+        var options = new GameObject("Screen_options", typeof(RectTransform));
+        options.transform.SetParent(screensRoot.transform, false);
+        StretchFull((RectTransform)options.transform);
+        MakeBackButton(options.transform);
+        MakeText(options.transform, "Title", "OPTIONS", 70, half, new Vector2(0, 320), new Vector2(1400, 140));
+        MakeText(options.transform, "MusicLabel", "Musique", 40, half, new Vector2(-500, 150), new Vector2(400, 60));
+        MakeSlider(options.transform, "MusicSlider", half, new Vector2(150, 150), new Vector2(700, 60), VolumeSlider.Target.Music);
+        MakeText(options.transform, "SfxLabel", "Effets sonores", 40, half, new Vector2(-500, 30), new Vector2(400, 60));
+        MakeSlider(options.transform, "SfxSlider", half, new Vector2(150, 30), new Vector2(700, 60), VolumeSlider.Target.Sfx);
+        MakeText(options.transform, "MuteLabel", "Muet", 40, half, new Vector2(-500, -90), new Vector2(400, 60));
+        MakeToggle(options.transform, "MuteToggle", half, new Vector2(150, -90));
+        MakeLobbyButton(options.transform, "BoutonTestLocal", "Mode test local (sans réseau)", half, new Vector2(0, -320), new Vector2(700, 100), grey, LobbyButton.Kind.PlayLocal, "");
+
+        // Un seul écran actif par défaut (LobbyScreens.Start() referait de toute façon ce tri au runtime,
+        // mais autant que la scène sauvegardée soit déjà cohérente en édition).
+        join.SetActive(false);
+        create.SetActive(false);
+        options.SetActive(false);
+
+        // ===== Managers =====
+        var lobbyGo = new GameObject("LobbyManager");
+        lobbyGo.transform.SetParent(managersLobby.transform, false);
+        var lobby = lobbyGo.AddComponent<LobbyManager>();
+        lobby.joinNameInput = joinName; lobby.joinCodeInput = joinCode; lobby.joinStatusText = joinStatus;
+        lobby.createNameInput = createName; lobby.createdCodeText = codeText; lobby.createStatusText = createStatus;
+
+        var screens = screensRoot.AddComponent<LobbyScreens>();
+        screens.screens = new[]
+        {
+            new LobbyScreens.Entry { id = "main", panel = main },
+            new LobbyScreens.Entry { id = "join", panel = join },
+            new LobbyScreens.Entry { id = "create", panel = create },
+            new LobbyScreens.Entry { id = "options", panel = options },
+        };
 
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Lobby.unity");
     }
@@ -245,12 +503,23 @@ public static class GameSceneBuilder
             Label(i.ToString(), new Vector3(x, 1.6f, 5.7f), Quaternion.identity, p.transform, 0.08f);
         }
 
-        // Boîtier électrique (mur est)
+        // Boîtier électrique (mur est) — Mode Inspection : vue rapprochée depuis un peu plus loin dans la pièce
         var box = Interactable("Boitier_Electrique", interactables.transform, new Vector3(5.8f, 1.5f, 0), new Vector3(0.2f, 0.9f, 0.7f), new Color(0.4f, 0.45f, 0.4f), 1, "", "Boîtier électrique", "wire");
         Label("BOITIER\nELECTRIQUE", new Vector3(5.6f, 2.4f, 0), Quaternion.Euler(0, 90, 0), box.transform, 0.04f);
-        // Coffre (mur ouest)
+        var boxInspect = new GameObject("InspectPoint");
+        boxInspect.transform.SetParent(box.transform, false);
+        boxInspect.transform.position = new Vector3(4.6f, 1.6f, 0f);
+        boxInspect.transform.rotation = Quaternion.Euler(0, 90, 0); // face au boîtier (+X)
+        SetRef(box.GetComponent<InteractableObject>(), "inspectFrom", boxInspect.transform);
+
+        // Coffre (mur ouest) — idem
         var safe = Interactable("Coffre", interactables.transform, new Vector3(-5.7f, 0.6f, 0), new Vector3(0.6f, 1.2f, 1.1f), new Color(0.15f, 0.15f, 0.18f), 1, "", "Coffre-fort", "safe");
         Label("COFFRE", new Vector3(-5.5f, 1.6f, 0), Quaternion.Euler(0, -90, 0), safe.transform, 0.05f);
+        var safeInspect = new GameObject("InspectPoint");
+        safeInspect.transform.SetParent(safe.transform, false);
+        safeInspect.transform.position = new Vector3(-4.7f, 0.9f, 0f);
+        safeInspect.transform.rotation = Quaternion.Euler(0, -90, 0); // face au coffre (-X)
+        SetRef(safe.GetComponent<InteractableObject>(), "inspectFrom", safeInspect.transform);
         // Levier (mur sud)
         var lever = Interactable("Levier", interactables.transform, new Vector3(0, 1.2f, -5.8f), new Vector3(0.4f, 0.8f, 0.3f), new Color(0.7f, 0.1f, 0.1f), 1, "", "Levier", "lever");
         Label("LEVIER", new Vector3(0, 1.9f, -5.6f), Quaternion.Euler(0, 180, 0), lever.transform, 0.05f);
@@ -284,12 +553,19 @@ public static class GameSceneBuilder
         var camA = new GameObject("Camera", typeof(Camera), typeof(AudioListener));
         camA.transform.SetParent(pivotA.transform, false);
         camA.tag = "MainCamera";
+        camA.GetComponent<Camera>().farClipPlane = 50f; // les salles sont à 100 m l'une de l'autre : on ne doit pas voir l'autre depuis ici
         var fps = rigA.AddComponent<FirstPersonPlayerController>();
         var xhair = rigA.AddComponent<CrosshairInteractor>();
+        var inspection = rigA.AddComponent<InspectionController>();
+        SetRef(inspection, "worldCamera", camA.transform);
+        SetRef(inspection, "playerController", fps);
+        SetRef(inspection, "crosshair", xhair);
 
         var hudA = MakeCanvas("HUD_Infiltre", rigA.transform, 10);
         var joyBg = MakeImage(hudA.transform, "Joystick", new Color(1, 1, 1, 0.15f), new Vector2(0, 0), new Vector2(300, 300), new Vector2(360, 360), true);
+        joyBg.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
         var joyHandle = MakeImage(joyBg, "Handle", new Color(1, 1, 1, 0.5f), half, Vector2.zero, new Vector2(140, 140), false);
+        joyHandle.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
         var joy = joyBg.gameObject.AddComponent<VirtualJoystick>();
         SetRef(joy, "background", joyBg); SetRef(joy, "handle", joyHandle);
         MakeImage(hudA.transform, "Reticule", new Color(1, 1, 1, 0.8f), half, Vector2.zero, new Vector2(12, 12), false);
@@ -325,6 +601,7 @@ public static class GameSceneBuilder
             new PuzzlePanels.Entry { id = "safe", panel = pSafe },
             new PuzzlePanels.Entry { id = "lever", panel = pLever },
         };
+
         rigA.SetActive(false);
 
         // ================= RIG B : Support =================
@@ -333,6 +610,7 @@ public static class GameSceneBuilder
         var camB = new GameObject("Camera", typeof(Camera), typeof(AudioListener));
         camB.transform.SetParent(rigB.transform, false);
         camB.tag = "MainCamera";
+        camB.GetComponent<Camera>().farClipPlane = 50f; // idem : ne pas voir la bijouterie depuis la camionnette
         var look = rigB.AddComponent<VanLookController>();
         SetRef(look, "vanCamera", camB.GetComponent<Camera>());
 
@@ -358,22 +636,32 @@ public static class GameSceneBuilder
             new PuzzlePanels.Entry { id = "cipher", panel = pCip },
             new PuzzlePanels.Entry { id = "power", panel = pPow },
         };
+
         rigB.SetActive(false);
 
         // ================= Managers =================
-        var gm = new GameObject("GameManager").AddComponent<GameManager>();
+        var managersGame = new GameObject("_Managers");
+
+        var gmGo = new GameObject("GameManager"); gmGo.transform.SetParent(managersGame.transform, false);
+        var gm = gmGo.AddComponent<GameManager>();
         SetRef(gm, "infiltreRig", rigA); SetRef(gm, "supportRig", rigB);
-        new GameObject("InventoryManager").AddComponent<InventoryManager>();
-        new GameObject("PuzzleManager").AddComponent<PuzzleManager>();
+
+        var invGo = new GameObject("InventoryManager"); invGo.transform.SetParent(managersGame.transform, false);
+        invGo.AddComponent<InventoryManager>();
+
+        var puzzleGo = new GameObject("PuzzleManager"); puzzleGo.transform.SetParent(managersGame.transform, false);
+        puzzleGo.AddComponent<PuzzleManager>();
+
+        var chatGo = new GameObject("ChatManager"); chatGo.transform.SetParent(managersGame.transform, false);
+        chatGo.AddComponent<ChatManager>();
 
         // ================= UI partagée =================
         var ui = MakeCanvas("UI_Partage", null, 20);
         MakeLive(ui.transform, "Chrono", LiveText.Source.Timer, "{0}", 80, new Vector2(0.5f, 1), new Vector2(0, -70), new Vector2(500, 110));
-        var status = MakeLive(ui.transform, "Statut", LiveText.Source.Status, "{0}", 32, new Vector2(1, 1), new Vector2(-230, -160), new Vector2(420, 200));
-        status.GetComponent<Text>().alignment = TextAnchor.UpperRight;
         var toast = MakeLive(ui.transform, "Toast", LiveText.Source.Toast, "{0}", 48, new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(1500, 100));
         toast.GetComponent<Text>().color = new Color(1f, 0.85f, 0.2f);
         MakeButton(ui.transform, "ChangerRole", "Changer de rôle", new Vector2(0, 1), new Vector2(220, -70), new Vector2(380, 100), new Color(0.2f, 0.35f, 0.55f), PuzzleButton.Kind.SwitchRole, 0);
+        AddChatUI(ui.transform); // sur UI_Partage (ordre de tri 20) : reste au-dessus des panneaux d'énigme des HUD (10)
 
         var endPanel = MakePanel(ui.transform, "fin", "");
         Object.DestroyImmediate(endPanel.transform.Find("Fermer").gameObject);
