@@ -298,6 +298,8 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     public string ToastText => Time.time < toastUntil ? toast : "";
     public string WireCodeText => WireCodes[correctWire];
     public string PaintingHintText => correctPainting.ToString();
+    /// <summary>Numéro (1 à 5) du tableau à décrocher. Utilisé pour le marqueur visible par les caméras de surveillance.</summary>
+    public int CorrectPaintingIndex => correctPainting;
     public string SafeCipherText => string.Join(" - ", safeCode);
 
     public string SafeEntryText

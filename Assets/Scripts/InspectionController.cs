@@ -4,18 +4,24 @@ using ETouch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 /// <summary>
-/// Mode Inspection : bascule temporairement la caméra du joueur sur une vue rapprochée et
-/// orientable (glisser pour tourner, pincer pour zoomer) d'un objet mécanique complexe
-/// (coffre, boîtier électrique), avant de revenir au jeu normal. Une seule caméra est déplacée
-/// plutôt que d'en ajouter une seconde, pour rester simple.
+/// Mode Inspection : bascule temporairement la caméra du joueur (Infiltré ou Support, selon le
+/// rôle local actuel) sur une vue rapprochée et orientable (glisser pour tourner, pincer pour
+/// zoomer) d'un objet, avant de revenir au jeu normal. Un seul manager partagé (comme PuzzleManager,
+/// ChatManager...) plutôt qu'un par rig, pour rester correct même en test local avec Changer de rôle.
 /// </summary>
 public class InspectionController : MonoBehaviour
 {
     public static InspectionController Instance { get; private set; }
 
-    [SerializeField] Transform worldCamera;
-    [SerializeField] FirstPersonPlayerController playerController;
-    [SerializeField] CrosshairInteractor crosshair;
+    [Header("Infiltré")]
+    [SerializeField] Transform infiltreCamera;
+    [SerializeField] Behaviour[] infiltreDisable;
+
+    [Header("Support")]
+    [SerializeField] Transform supportCamera;
+    [SerializeField] Behaviour[] supportDisable;
+
+    [Header("Réglages")]
     [SerializeField] float minZoom = 0.6f;
     [SerializeField] float maxZoom = 2.5f;
     [SerializeField] float rotateSensitivity = 0.25f;
@@ -23,6 +29,9 @@ public class InspectionController : MonoBehaviour
     [SerializeField] float maxPitch = 60f;
 
     public bool IsActive { get; private set; }
+
+    Transform worldCamera;
+    Behaviour[] disableWhileInspecting;
 
     Transform originalParent;
     Vector3 originalLocalPos;
@@ -41,10 +50,16 @@ public class InspectionController : MonoBehaviour
     void Awake() => Instance = this;
     void OnDestroy() { if (Instance == this) Instance = null; }
 
-    /// <summary>Entre en Mode Inspection : caméra placée sur inspectPoint, orbite autour de target.</summary>
+    /// <summary>Entre en Mode Inspection : caméra du rôle actuel placée sur inspectPoint, orbite autour de target.</summary>
     public void Enter(Transform inspectPoint, Transform target)
     {
-        if (IsActive || worldCamera == null || inspectPoint == null || target == null) return;
+        if (IsActive || inspectPoint == null || target == null) return;
+
+        bool isSupport = GameManager.Instance != null && GameManager.Instance.LocalRole == PlayerRole.Support;
+        worldCamera = isSupport ? supportCamera : infiltreCamera;
+        disableWhileInspecting = isSupport ? supportDisable : infiltreDisable;
+        if (worldCamera == null) return;
+
         IsActive = true;
 
         originalParent = worldCamera.parent;
@@ -61,8 +76,8 @@ public class InspectionController : MonoBehaviour
         worldCamera.SetParent(null, true);
         ApplyTransform();
 
-        if (playerController != null) playerController.enabled = false;
-        if (crosshair != null) crosshair.enabled = false;
+        if (disableWhileInspecting != null)
+            foreach (var b in disableWhileInspecting) if (b != null) b.enabled = false;
 
         EnhancedTouchSupport.Enable();
 #if UNITY_EDITOR
@@ -70,7 +85,7 @@ public class InspectionController : MonoBehaviour
 #endif
     }
 
-    /// <summary>Quitte le Mode Inspection et rend la caméra à sa position normale sur le joueur.</summary>
+    /// <summary>Quitte le Mode Inspection et rend la caméra à sa position normale.</summary>
     public void Exit()
     {
         if (!IsActive) return;
@@ -80,8 +95,8 @@ public class InspectionController : MonoBehaviour
         worldCamera.localPosition = originalLocalPos;
         worldCamera.localRotation = originalLocalRot;
 
-        if (playerController != null) playerController.enabled = true;
-        if (crosshair != null) crosshair.enabled = true;
+        if (disableWhileInspecting != null)
+            foreach (var b in disableWhileInspecting) if (b != null) b.enabled = true;
     }
 
     void Update()
