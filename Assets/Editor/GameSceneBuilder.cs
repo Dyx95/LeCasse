@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
@@ -488,6 +489,650 @@ public static class GameSceneBuilder
         pt.panel = panelGo;
     }
 
+    // ========================================================================================
+    // ========= BANQUE : génération de l'agence à partir de Assets/Data/banque_unity_spec.json =========
+    // ========================================================================================
+
+    struct BankOpening { public float start, end, yLow, yHigh; public string kind; }
+
+    static BankSpec LoadBankSpec()
+    {
+        string json = File.ReadAllText("Assets/Data/banque_unity_spec.json");
+        return JsonUtility.FromJson<BankSpec>(json);
+    }
+
+    static string LineKey(char axis, float coord) => axis + "|" + Mathf.RoundToInt(coord * 100f);
+
+    static List<Vector2> MergeIntervals(List<Vector2> input)
+    {
+        var sorted = new List<Vector2>(input);
+        sorted.Sort((a, b) => a.x.CompareTo(b.x));
+        var result = new List<Vector2>();
+        foreach (var iv in sorted)
+        {
+            if (result.Count > 0 && iv.x <= result[result.Count - 1].y + 0.01f)
+            {
+                var last = result[result.Count - 1];
+                result[result.Count - 1] = new Vector2(last.x, Mathf.Max(last.y, iv.y));
+            }
+            else result.Add(iv);
+        }
+        return result;
+    }
+
+    static Color RoomFloorColor(string kind)
+    {
+        switch (kind)
+        {
+            case "office": return new Color(0.62f, 0.50f, 0.34f);     // parquet clair
+            case "lobby": return new Color(0.68f, 0.62f, 0.50f);      // carrelage beige
+            case "corridor": return new Color(0.52f, 0.52f, 0.55f);   // carrelage gris
+            case "vault": return new Color(0.24f, 0.24f, 0.26f);      // béton armé
+            case "teller": return new Color(0.52f, 0.66f, 0.54f);     // carrelage vert clair
+            case "security": return new Color(0.32f, 0.38f, 0.46f);   // sol bleu-gris
+            case "meeting": return new Color(0.58f, 0.48f, 0.36f);
+            case "staff": return new Color(0.55f, 0.53f, 0.48f);
+            case "stairs": case "elevator": case "landing": return new Color(0.40f, 0.40f, 0.42f);
+            case "toilets": return new Color(0.60f, 0.64f, 0.66f);
+            case "technical": return new Color(0.30f, 0.30f, 0.32f);
+            case "airlock": return new Color(0.36f, 0.40f, 0.44f);
+            case "counting": return new Color(0.58f, 0.55f, 0.40f);
+            case "archive": return new Color(0.42f, 0.36f, 0.30f);
+            default: return new Color(0.5f, 0.5f, 0.5f);
+        }
+    }
+
+    static Color FurnitureColor(string type)
+    {
+        switch (type)
+        {
+            case "desk": case "table": case "reception_desk": case "cabinet": return new Color(0.35f, 0.22f, 0.12f);
+            case "chair": case "seat": return new Color(0.22f, 0.20f, 0.19f);
+            case "screen": case "monitor_wall": return new Color(0.05f, 0.05f, 0.06f);
+            case "atm": return new Color(0.55f, 0.12f, 0.14f);
+            case "teller_desk": return new Color(0.30f, 0.45f, 0.38f);
+            case "deposit_box": return new Color(0.58f, 0.52f, 0.30f);
+            case "consult_booth": return new Color(0.45f, 0.40f, 0.30f);
+            default: return new Color(0.4f, 0.4f, 0.4f);
+        }
+    }
+
+    static void BuildLevelRooms(BankLevel level, Transform parent)
+    {
+        foreach (var r in level.rooms)
+        {
+            float cx = r.x + r.width / 2f;
+            float cz = r.z + r.depth / 2f;
+            Box("Sol_" + r.id, parent, new Vector3(cx, level.floorY - level.floorThickness / 2f, cz),
+                new Vector3(r.width, level.floorThickness, r.depth), RoomFloorColor(r.kind));
+            Box("Plafond_" + r.id, parent, new Vector3(cx, level.floorY + level.ceilingHeight + 0.05f, cz),
+                new Vector3(r.width, 0.1f, r.depth), new Color(0.12f, 0.12f, 0.14f));
+        }
+    }
+
+    static void EmitWall(Transform parent, char axis, float coord, float start, float end, float yLow, float yHigh,
+                          float floorY, float thickness, Color color, ref int count)
+    {
+        if (end - start < 0.01f || yHigh - yLow < 0.01f) return;
+        count++;
+        float mid = (start + end) / 2f;
+        float yMid = floorY + (yLow + yHigh) / 2f;
+        float h = yHigh - yLow;
+        Vector3 pos, size;
+        if (axis == 'x') { pos = new Vector3(mid, yMid, coord); size = new Vector3(end - start, h, thickness); }
+        else { pos = new Vector3(coord, yMid, mid); size = new Vector3(thickness, h, end - start); }
+        Box("Mur_" + count, parent, pos, size, color);
+    }
+
+    static void EmitGlass(Transform parent, char axis, float coord, float start, float end, float yLow, float yHigh,
+                           float floorY, float thickness, bool walkable, ref int count)
+    {
+        count++;
+        float mid = (start + end) / 2f;
+        float yMid = floorY + (yLow + yHigh) / 2f;
+        float h = Mathf.Max(yHigh - yLow, 0.05f);
+        float t = thickness * 0.4f;
+        Vector3 pos, size;
+        if (axis == 'x') { pos = new Vector3(mid, yMid, coord); size = new Vector3(end - start, h, t); }
+        else { pos = new Vector3(coord, yMid, mid); size = new Vector3(t, h, end - start); }
+        var glass = Box("Vitre_" + count, parent, pos, size, new Color(0.65f, 0.82f, 0.88f));
+        glass.GetComponent<Renderer>().sharedMaterial.SetFloat("_Smoothness", 0.85f);
+        if (walkable) Object.DestroyImmediate(glass.GetComponent<Collider>());
+    }
+
+    /// <summary>
+    /// Construit tous les murs d'un niveau à partir des contours de pièces (mur partagé = un seul mur,
+    /// fusionné) et perce les ouvertures (portes = trou simple avec linteau si height &lt; plafond ;
+    /// fenêtres = allège + linteau + vitre). Algorithme générique : un "mur" est une ligne (axe fixe,
+    /// coordonnée fixe) ; chaque pièce contribue 4 segments (un par côté) fusionnés par recouvrement.
+    /// </summary>
+    static void BuildLevelWalls(BankLevel level, Transform parent, Color wallColor, BankFootprint footprint)
+    {
+        const float thicknessDefault = 0.2f;
+        const float thicknessExterior = 0.3f;
+
+        var lineRanges = new Dictionary<string, List<Vector2>>();
+        var lineThickness = new Dictionary<string, float>();
+        var lineOpenings = new Dictionary<string, List<BankOpening>>();
+
+        void AddRange(char axis, float coord, float a, float b, float thickness)
+        {
+            string key = LineKey(axis, coord);
+            if (!lineRanges.TryGetValue(key, out var list)) { list = new List<Vector2>(); lineRanges[key] = list; }
+            list.Add(new Vector2(Mathf.Min(a, b), Mathf.Max(a, b)));
+
+            bool exterior = axis == 'x'
+                ? (Mathf.Abs(coord - footprint.z) < 0.01f || Mathf.Abs(coord - (footprint.z + footprint.depth)) < 0.01f)
+                : (Mathf.Abs(coord - footprint.x) < 0.01f || Mathf.Abs(coord - (footprint.x + footprint.width)) < 0.01f);
+            float t = exterior ? Mathf.Max(thickness, thicknessExterior) : thickness;
+            if (!lineThickness.TryGetValue(key, out var cur) || t > cur) lineThickness[key] = t;
+        }
+
+        foreach (var r in level.rooms)
+        {
+            float th = r.wallThickness > 0f ? r.wallThickness : thicknessDefault;
+            AddRange('x', r.z, r.x, r.x + r.width, th);
+            AddRange('x', r.z + r.depth, r.x, r.x + r.width, th);
+            AddRange('z', r.x, r.z, r.z + r.depth, th);
+            AddRange('z', r.x + r.width, r.z, r.z + r.depth, th);
+        }
+
+        void AddOpening(char axis, float coord, float center, float width, float yLow, float yHigh, string kind)
+        {
+            string key = LineKey(axis, coord);
+            if (!lineOpenings.TryGetValue(key, out var list)) { list = new List<BankOpening>(); lineOpenings[key] = list; }
+            list.Add(new BankOpening { start = center - width / 2f, end = center + width / 2f, yLow = yLow, yHigh = yHigh, kind = kind });
+        }
+
+        if (level.doors != null)
+            foreach (var d in level.doors)
+            {
+                char axis = d.axis == "x" ? 'x' : 'z';
+                float coord = axis == 'x' ? d.center[1] : d.center[0];
+                float center = axis == 'x' ? d.center[0] : d.center[1];
+                AddOpening(axis, coord, center, d.width, 0f, d.height, d.type);
+            }
+        if (level.windows != null)
+            foreach (var w in level.windows)
+            {
+                char axis = w.axis == "x" ? 'x' : 'z';
+                float coord = axis == 'x' ? w.center[1] : w.center[0];
+                float center = axis == 'x' ? w.center[0] : w.center[1];
+                AddOpening(axis, coord, center, w.width, w.sill, w.sill + w.height, w.type);
+            }
+
+        int wallCount = 0;
+        foreach (var kvp in lineRanges)
+        {
+            var parts = kvp.Key.Split('|');
+            char axis = parts[0][0];
+            float coord = float.Parse(parts[1]) / 100f;
+            float thickness = lineThickness[kvp.Key];
+
+            var merged = MergeIntervals(kvp.Value);
+            lineOpenings.TryGetValue(kvp.Key, out var opens);
+            if (opens != null) opens.Sort((a, b) => a.start.CompareTo(b.start));
+
+            foreach (var seg in merged)
+            {
+                float cursor = seg.x;
+                if (opens != null)
+                    foreach (var op in opens)
+                    {
+                        if (op.end <= seg.x || op.start >= seg.y) continue;
+                        float opStart = Mathf.Max(op.start, seg.x);
+                        float opEnd = Mathf.Min(op.end, seg.y);
+
+                        if (opStart > cursor)
+                            EmitWall(parent, axis, coord, cursor, opStart, 0f, level.ceilingHeight, level.floorY, thickness, wallColor, ref wallCount);
+
+                        if (op.yLow > 0.01f)
+                            EmitWall(parent, axis, coord, opStart, opEnd, 0f, op.yLow, level.floorY, thickness, wallColor, ref wallCount);
+                        if (op.yHigh < level.ceilingHeight - 0.01f)
+                            EmitWall(parent, axis, coord, opStart, opEnd, op.yHigh, level.ceilingHeight, level.floorY, thickness, wallColor, ref wallCount);
+
+                        if (op.kind == "teller_window")
+                            EmitGlass(parent, axis, coord, opStart, opEnd, op.yLow, op.yHigh, level.floorY, thickness, false, ref wallCount);
+                        else if (op.kind == "entrance_glass")
+                            EmitGlass(parent, axis, coord, opStart, opEnd, op.yLow, op.yHigh, level.floorY, thickness, true, ref wallCount);
+                        // "single", "vault_door", "elevator_sliding" : ouverture simple, praticable, sans remplissage.
+
+                        cursor = opEnd;
+                    }
+                if (cursor < seg.y - 0.001f)
+                    EmitWall(parent, axis, coord, cursor, seg.y, 0f, level.ceilingHeight, level.floorY, thickness, wallColor, ref wallCount);
+            }
+        }
+    }
+
+    static void BuildLevelFurniture(BankLevel level, Transform parent, string[] skipIds)
+    {
+        if (level.furniture == null) return;
+        foreach (var f in level.furniture)
+        {
+            bool skip = false;
+            foreach (var s in skipIds) if (s == f.id) { skip = true; break; }
+            if (skip) continue;
+
+            float x = f.center[0], z = f.center[1];
+            float y = level.floorY + f.height / 2f;
+            var color = FurnitureColor(f.type);
+
+            if (f.radius > 0f)
+            {
+                var cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                cyl.name = f.id;
+                cyl.transform.SetParent(parent, false);
+                cyl.transform.position = new Vector3(x, y, z);
+                cyl.transform.localScale = new Vector3(f.radius * 2f, f.height / 2f, f.radius * 2f);
+                cyl.GetComponent<Renderer>().sharedMaterial = Mat(color);
+            }
+            else if (f.size != null && f.size.Length == 2)
+            {
+                Box(f.id, parent, new Vector3(x, y, z), new Vector3(f.size[0], f.height, f.size[1]), color);
+            }
+        }
+    }
+
+    /// <summary>Volume de téléportation bidirectionnel entre un point du rdc et un point du sous-sol (escalier/ascenseur).</summary>
+    static void BuildFloorLink(Transform rdcParent, Transform sousParent, string name,
+                               Vector3 downTriggerPos, Vector3 downArrivalPos,
+                               Vector3 upTriggerPos, Vector3 upArrivalPos)
+    {
+        var downArrival = new GameObject(name + "_ArriveeBas");
+        downArrival.transform.SetParent(sousParent, false);
+        downArrival.transform.position = downArrivalPos;
+
+        var upArrival = new GameObject(name + "_ArriveeHaut");
+        upArrival.transform.SetParent(rdcParent, false);
+        upArrival.transform.position = upArrivalPos;
+
+        var downTrigger = new GameObject(name + "_Descente", typeof(BoxCollider));
+        downTrigger.transform.SetParent(rdcParent, false);
+        downTrigger.transform.position = downTriggerPos;
+        downTrigger.GetComponent<BoxCollider>().size = new Vector3(2f, 2.5f, 2f);
+        var ft1 = downTrigger.AddComponent<FloorTeleporter>();
+        SetRef(ft1, "destination", downArrival.transform);
+        Label(name.ToUpperInvariant() + " ▼", downTriggerPos + new Vector3(0, 1.4f, 0), Quaternion.identity, downTrigger.transform, 0.05f);
+
+        var upTrigger = new GameObject(name + "_Montee", typeof(BoxCollider));
+        upTrigger.transform.SetParent(sousParent, false);
+        upTrigger.transform.position = upTriggerPos;
+        upTrigger.GetComponent<BoxCollider>().size = new Vector3(2f, 2.5f, 2f);
+        var ft2 = upTrigger.AddComponent<FloorTeleporter>();
+        SetRef(ft2, "destination", upArrival.transform);
+        Label(name.ToUpperInvariant() + " ▲", upTriggerPos + new Vector3(0, 1.4f, 0), Quaternion.identity, upTrigger.transform, 0.05f);
+    }
+
+    /// <summary>
+    /// Construit l'agence bancaire complète (rdc + sous-sol) à partir de banque_unity_spec.json,
+    /// y relocalise les 4 énigmes existantes (Tableaux->Hall, Boîtier->Local technique sous-sol,
+    /// Coffre->Chambre forte, Levier->Local sécurité sous-sol) et relie les 2 niveaux par
+    /// escalier/ascenseur (téléportation). Retourne les flux caméra pour l'écran de la camionnette.
+    /// </summary>
+    static RenderTexture[] BuildBanque(Transform env, Transform interactables, int camOnlyLayer, out Vector3 spawnPoint)
+    {
+        var spec = LoadBankSpec();
+        var rdc = spec.FindLevel("rdc");
+        var sous = spec.FindLevel("sous_sol");
+
+        var banque = new GameObject("Banque"); banque.transform.SetParent(env, false);
+        var wallColorRdc = new Color(0.72f, 0.68f, 0.60f);
+        var wallColorSous = new Color(0.34f, 0.34f, 0.36f);
+
+        var rdcGo = new GameObject("RDC"); rdcGo.transform.SetParent(banque.transform, false);
+        var sousGo = new GameObject("SousSol"); sousGo.transform.SetParent(banque.transform, false);
+
+        BuildLevelRooms(rdc, rdcGo.transform);
+        BuildLevelWalls(rdc, rdcGo.transform, wallColorRdc, spec.footprint);
+        BuildLevelFurniture(rdc, rdcGo.transform, System.Array.Empty<string>());
+
+        BuildLevelRooms(sous, sousGo.transform);
+        BuildLevelWalls(sous, sousGo.transform, wallColorSous, spec.footprint);
+        BuildLevelFurniture(sous, sousGo.transform, new[] { "caisson_principal" }); // coffre : interactable dédié plus bas
+
+        // ---- Énigme Tableaux : Hall (rdc), mur est (section pleine côté "personnel", sans porte ni fenêtre) ----
+        var hall = rdc.FindRoom("hall");
+        Color[] paintCols = { new Color(0.7f, 0.2f, 0.2f), new Color(0.2f, 0.5f, 0.7f), new Color(0.3f, 0.6f, 0.3f), new Color(0.8f, 0.7f, 0.2f), new Color(0.6f, 0.3f, 0.7f) };
+        // Le mur est (x=17) a une épaisseur intérieure de 0.2 (centré sur 17 => face intérieure côté hall à 16.9) :
+        // les tableaux doivent être nettement à l'intérieur de cette face pour ne pas être enfouis dans le mur.
+        float wallX = hall.x + hall.width - 0.25f;
+        for (int i = 1; i <= 5; i++)
+        {
+            float z = hall.z + 0.75f + (i - 1) * 1.0f;
+            var p = Interactable("Tableau_" + i, interactables, new Vector3(wallX, rdc.floorY + 1.6f, z), new Vector3(0.1f, 1.0f, 1.0f), paintCols[i - 1],
+                                 0, "tableau_" + i, "Tableau n°" + i, "");
+            Label(i.ToString(), new Vector3(wallX - 0.1f, rdc.floorY + 1.6f, z), Quaternion.Euler(0, 90, 0), p.transform, 0.08f);
+
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            marker.name = "Marqueur";
+            marker.transform.SetParent(p.transform, false);
+            marker.transform.position = new Vector3(wallX + 0.02f, rdc.floorY + 1.6f, z);
+            marker.transform.localScale = new Vector3(0.04f, 1.5f, 1.5f);
+            marker.GetComponent<Renderer>().sharedMaterial = MatEmissive(new Color(0.9f, 0.15f, 0.1f));
+            if (camOnlyLayer >= 0) marker.layer = camOnlyLayer;
+            Object.DestroyImmediate(marker.GetComponent<Collider>());
+            marker.SetActive(false);
+
+            var paintingMarker = p.AddComponent<PaintingMarker>();
+            SetInt(paintingMarker, "paintingIndex", i);
+            SetRef(paintingMarker, "marker", marker);
+        }
+
+        // Caméra de surveillance du Hall : positionnée côté intérieur, regarde vers le mur est (+X).
+        var camTableauxGo = new GameObject("Camera_Tableaux", typeof(Camera));
+        camTableauxGo.transform.SetParent(rdcGo.transform, false);
+        camTableauxGo.transform.position = new Vector3(hall.x + 10f, rdc.floorY + 2.9f, hall.z + 2.75f);
+        camTableauxGo.transform.rotation = Quaternion.LookRotation(new Vector3(1f, -0.15f, 0f).normalized);
+        var camTableaux = camTableauxGo.GetComponent<Camera>();
+        camTableaux.fieldOfView = 70f;
+        camTableaux.farClipPlane = 20f;
+        var rtTableaux = EnsureRenderTexture("RT_Tableaux");
+        camTableaux.targetTexture = rtTableaux;
+
+        // ---- Énigme Boîtier électrique : Local technique (sous-sol) ----
+        var technique = sous.FindRoom("technique_sb");
+        var boxPos = new Vector3(technique.x + technique.width / 2f, sous.floorY + 1.5f, technique.z + 0.3f);
+        var box = Interactable("Boitier_Electrique", interactables, boxPos, new Vector3(0.7f, 0.9f, 0.2f), new Color(0.30f, 0.34f, 0.30f), 1, "", "Boîtier électrique", "wire");
+        Label("BOITIER\nELECTRIQUE", boxPos + new Vector3(0f, 0.9f, 0.1f), Quaternion.identity, box.transform, 0.04f);
+        var boxInspect = new GameObject("InspectPoint");
+        boxInspect.transform.SetParent(box.transform, false);
+        boxInspect.transform.position = boxPos + new Vector3(0f, 0.1f, 1.3f);
+        boxInspect.transform.rotation = Quaternion.Euler(0, 180, 0);
+        SetRef(box.GetComponent<InteractableObject>(), "inspectFrom", boxInspect.transform);
+
+        // ---- Énigme Coffre : Chambre forte (sous-sol), à l'emplacement du caisson principal du plan ----
+        var safeSpec = System.Array.Find(sous.furniture, f => f.id == "caisson_principal");
+        float safeFrontX = safeSpec.center[0] + safeSpec.size[0] / 2f;
+        var safePos = new Vector3(safeSpec.center[0], sous.floorY + safeSpec.height / 2f, safeSpec.center[1]);
+        var safe = Interactable("Coffre", interactables, safePos, new Vector3(safeSpec.size[0], safeSpec.height, safeSpec.size[1]), new Color(0.12f, 0.11f, 0.10f), 1, "", "Coffre-fort", "safe");
+        Label("COFFRE", safePos + new Vector3(0f, safeSpec.height / 2f + 0.4f, 0f), Quaternion.identity, safe.transform, 0.05f);
+        var safeInspect = new GameObject("InspectPoint");
+        safeInspect.transform.SetParent(safe.transform, false);
+        safeInspect.transform.position = new Vector3(safeFrontX + 1.3f, sous.floorY + 1.0f, safeSpec.center[1]);
+        safeInspect.transform.rotation = Quaternion.Euler(0, -90, 0);
+        SetRef(safe.GetComponent<InteractableObject>(), "inspectFrom", safeInspect.transform);
+        var safeLightGo = new GameObject("Lumiere_Coffre", typeof(Light));
+        safeLightGo.transform.SetParent(safe.transform, false);
+        safeLightGo.transform.position = new Vector3(safeFrontX + 0.8f, sous.floorY + safeSpec.height / 2f + 0.6f, safeSpec.center[1]);
+        var safeLight = safeLightGo.GetComponent<Light>();
+        safeLight.type = LightType.Point; safeLight.color = ColorAccent; safeLight.intensity = 2.4f; safeLight.range = 4f;
+
+        // ---- Levier : Local sécurité / vidéosurveillance (sous-sol) ----
+        var securite = sous.FindRoom("securite");
+        var leverPos = new Vector3(securite.x + 0.5f, sous.floorY + 1.2f, securite.z + 2.5f);
+        var lever = Interactable("Levier", interactables, leverPos, new Vector3(0.3f, 0.8f, 0.4f), new Color(0.62f, 0.14f, 0.12f), 1, "", "Levier", "lever");
+        Label("LEVIER", leverPos + new Vector3(0.2f, 0.7f, 0f), Quaternion.Euler(0, 90, 0), lever.transform, 0.05f);
+
+        // ---- Caméras de vidéosurveillance du sous-sol (flaveur, pilotables depuis l'écran de la camionnette) ----
+        var feeds = new List<RenderTexture> { rtTableaux };
+        if (sous.cameras != null)
+        {
+            int ci = 0;
+            foreach (var c in sous.cameras)
+            {
+                ci++;
+                var camGo = new GameObject("Camera_" + c.id, typeof(Camera));
+                camGo.transform.SetParent(sousGo.transform, false);
+                camGo.transform.position = new Vector3(c.center[0], sous.floorY + c.height, c.center[1]);
+                camGo.transform.rotation = Quaternion.Euler(55f, 0f, 0f);
+                var cam = camGo.GetComponent<Camera>();
+                cam.fieldOfView = 65f;
+                cam.farClipPlane = 20f;
+                var rt = EnsureRenderTexture("RT_Cam" + ci);
+                cam.targetTexture = rt;
+                feeds.Add(rt);
+            }
+        }
+
+        // ---- Escalier / ascenseur : volumes de téléportation entre rdc et sous-sol ----
+        BuildFloorLink(rdcGo.transform, sousGo.transform, "Escalier",
+            new Vector3(25.5f, rdc.floorY + 1.25f, 8f), new Vector3(25.5f, sous.floorY, 7.8f),
+            new Vector3(25.5f, sous.floorY + 1.25f, 10f), new Vector3(25.5f, rdc.floorY, 10f));
+
+        BuildFloorLink(rdcGo.transform, sousGo.transform, "Ascenseur",
+            new Vector3(28.5f, rdc.floorY + 1.25f, 8f), new Vector3(28.5f, sous.floorY, 7.8f),
+            new Vector3(28.5f, sous.floorY + 1.25f, 10f), new Vector3(28.5f, rdc.floorY, 10f));
+
+        spawnPoint = new Vector3(hall.x + 8.5f, rdc.floorY, hall.z + 1.5f);
+        return feeds.ToArray();
+    }
+
+    // ========================================================================================
+    // ===== CAMIONNETTE : génération depuis Assets/Data/camionnette_unity_spec.json =====
+    // ========================================================================================
+
+    static VehicleSpec LoadVehicleSpec()
+    {
+        string json = File.ReadAllText("Assets/Data/camionnette_unity_spec.json");
+        return JsonUtility.FromJson<VehicleSpec>(json);
+    }
+
+    static Color VehiclePartColor(string material)
+    {
+        switch (material)
+        {
+            case "rubber_black": return new Color(0.05f, 0.05f, 0.05f);
+            case "metal_dark": return new Color(0.16f, 0.17f, 0.19f);
+            case "metal_light": return new Color(0.55f, 0.57f, 0.60f);
+            case "wood_light": return new Color(0.55f, 0.42f, 0.28f);
+            case "screen_blue_emissive": return new Color(0.25f, 0.55f, 0.85f);
+            case "plastic_dark": return new Color(0.10f, 0.10f, 0.11f);
+            case "fabric_grey": return new Color(0.35f, 0.35f, 0.37f);
+            case "rack_dark": return new Color(0.12f, 0.12f, 0.13f);
+            case "shelf_tan": return new Color(0.45f, 0.38f, 0.28f);
+            case "folder_manila": return new Color(0.75f, 0.62f, 0.35f);
+            case "metal_grey": return new Color(0.40f, 0.41f, 0.43f);
+            case "red_plastic": return new Color(0.65f, 0.15f, 0.12f);
+            case "blue_plastic": return new Color(0.15f, 0.30f, 0.65f);
+            case "black_plastic": return new Color(0.08f, 0.08f, 0.09f);
+            case "cables_red": return new Color(0.55f, 0.12f, 0.10f);
+            case "black_metal": return new Color(0.10f, 0.10f, 0.11f);
+            case "white_metal": return new Color(0.80f, 0.80f, 0.82f);
+            case "fabric_blue": return new Color(0.20f, 0.28f, 0.45f);
+            case "plastic_black": return new Color(0.06f, 0.06f, 0.07f);
+            case "plastic_grey": return new Color(0.30f, 0.30f, 0.32f);
+            default: return new Color(0.4f, 0.4f, 0.4f);
+        }
+    }
+
+    /// <summary>
+    /// Génère la coque de la camionnette par extrusion du profil (z,y) sur toute la largeur (axe X).
+    /// Le culling est désactivé sur son matériau : évite de dépendre du sens d'enroulement exact des
+    /// triangles générés (le profil n'est pas garanti strictement convexe), sans impact notable vu la
+    /// taille de l'objet.
+    /// </summary>
+    static void BuildVehicleBody(string name, Transform parent, ProfilePoint[] profile, float xMin, float xMax, float worldXOffset, Color color)
+    {
+        int n = profile.Length;
+        var verts = new Vector3[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            verts[i] = new Vector3(xMin, profile[i].y, profile[i].z);
+            verts[n + i] = new Vector3(xMax, profile[i].y, profile[i].z);
+        }
+
+        var tris = new List<int>();
+        for (int i = 0; i < n; i++)
+        {
+            int j = (i + 1) % n;
+            int a = i, b = j, c = n + j, d = n + i;
+            tris.Add(a); tris.Add(b); tris.Add(c);
+            tris.Add(a); tris.Add(c); tris.Add(d);
+        }
+        for (int i = 1; i < n - 1; i++)
+        {
+            tris.Add(0); tris.Add(i + 1); tris.Add(i);           // capuchon x=xMin
+            tris.Add(n); tris.Add(n + i); tris.Add(n + i + 1);   // capuchon x=xMax
+        }
+
+        var mesh = new Mesh { name = name };
+        mesh.vertices = verts;
+        mesh.triangles = tris.ToArray();
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.transform.SetParent(parent, false);
+        go.transform.position = new Vector3(worldXOffset, 0f, 0f);
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var mat = Mat(color);
+        mat.SetFloat("_Cull", 0f);
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+    }
+
+    static void BuildVehiclePart(VehiclePart part, Transform parent, float worldXOffset, HashSet<string> skipIds)
+    {
+        if (skipIds.Contains(part.id)) return;
+        float x = worldXOffset + part.center[0], y = part.center[1], z = part.center[2];
+        var color = VehiclePartColor(part.material);
+
+        if (part.type == "box")
+        {
+            var b = Box(part.id, parent, new Vector3(x, y, z), new Vector3(part.size[0], part.size[1], part.size[2]), color);
+            if (part.material == "screen_blue_emissive") b.GetComponent<Renderer>().sharedMaterial = MatEmissive(color);
+        }
+        else if (part.type == "cylinder")
+        {
+            var cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cyl.name = part.id;
+            cyl.transform.SetParent(parent, false);
+            cyl.transform.position = new Vector3(x, y, z);
+            if (part.rotation != null)
+            {
+                // Orientation explicite (roues, volant) : size[1] = diamètre, size[0] = épaisseur le long de l'axe tourné.
+                cyl.transform.rotation = Quaternion.Euler(part.rotation[0], part.rotation[1], part.rotation[2]);
+                cyl.transform.localScale = new Vector3(part.size[1], part.size[0] / 2f, part.size[1]);
+            }
+            else
+            {
+                // Cylindre debout standard (antennes, chaises) : size[1] = hauteur, size[0] = diamètre.
+                cyl.transform.localScale = new Vector3(part.size[0], part.size[1] / 2f, part.size[0]);
+            }
+            cyl.GetComponent<Renderer>().sharedMaterial = Mat(color);
+        }
+        else if (part.type == "dish")
+        {
+            var dish = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dish.name = part.id;
+            dish.transform.SetParent(parent, false);
+            dish.transform.position = new Vector3(x, y, z);
+            dish.transform.localScale = new Vector3(part.size[0], part.size[1], part.size[2]);
+            dish.GetComponent<Renderer>().sharedMaterial = Mat(color);
+        }
+    }
+
+    /// <summary>Panneaux de portes décoratifs (position fermée) — purement visuels, pas d'ouverture praticable requise ici.</summary>
+    static void BuildVehicleDoors(VehicleDoor[] doors, Transform parent, float worldXOffset)
+    {
+        if (doors == null) return;
+        var color = new Color(0.30f, 0.32f, 0.35f);
+        foreach (var d in doors)
+        {
+            float hx = worldXOffset + d.hinge[0], hy = d.hinge[1], hz = d.hinge[2];
+            if (d.type == "rear_double")
+            {
+                float dir = d.hinge[0] < 0f ? 1f : -1f; // vers le centre du véhicule
+                float cx = hx + dir * d.width / 2f;
+                Box(d.id, parent, new Vector3(cx, hy + d.height / 2f, hz), new Vector3(d.width, d.height, 0.05f), color);
+            }
+            else
+            {
+                float cz = hz + d.width / 2f;
+                Box(d.id, parent, new Vector3(hx, hy + d.height / 2f, cz), new Vector3(0.05f, d.height, d.width), color);
+            }
+        }
+    }
+
+    static void BuildVehicleWindows(VehicleWindow[] windows, Transform parent, float worldXOffset)
+    {
+        if (windows == null) return;
+        foreach (var w in windows)
+        {
+            var go = Box(w.id, parent, new Vector3(worldXOffset + w.center[0], w.center[1], w.center[2]),
+                         new Vector3(w.size[0], w.size[1], w.size[2]), new Color(0.55f, 0.70f, 0.78f));
+            if (w.rotation != null) go.transform.rotation = Quaternion.Euler(w.rotation[0], w.rotation[1], w.rotation[2]);
+            go.GetComponent<Renderer>().sharedMaterial.SetFloat("_Smoothness", 0.85f);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+        }
+    }
+
+    static void BuildVehicleLights(VehicleLight[] lights, Transform parent, float worldXOffset)
+    {
+        if (lights == null) return;
+        foreach (var l in lights)
+        {
+            var color = l.color == "red" ? new Color(0.9f, 0.1f, 0.08f) : new Color(0.95f, 0.93f, 0.85f);
+            var go = Box(l.id, parent, new Vector3(worldXOffset + l.center[0], l.center[1], l.center[2]), new Vector3(0.15f, 0.12f, 0.05f), color);
+            go.GetComponent<Renderer>().sharedMaterial = MatEmissive(color);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+        }
+    }
+
+    /// <summary>
+    /// Construit la camionnette (poste de piratage mobile) depuis camionnette_unity_spec.json et y
+    /// relocalise les 4 objets d'énigme du Support : Ecran_Cameras = écran central du mur d'écrans,
+    /// Plan_Electrique / Note_Coffre = deux dossiers de l'étagère, Interrupteur = la baie serveurs.
+    /// Retourne le CameraFeedDisplay pour le bouton "Caméra suivante" câblé plus tard dans BuildGame.
+    /// </summary>
+    static CameraFeedDisplay BuildCamionnette(Transform env, Transform interactables, RenderTexture[] feeds)
+    {
+        var spec = LoadVehicleSpec();
+        const float worldX = 100f;
+
+        var van = new GameObject("Camionnette"); van.transform.SetParent(env, false);
+
+        BuildVehicleBody("Carrosserie", van.transform, spec.body_profile_side, -1.025f, 1.025f, worldX, new Color(0.22f, 0.24f, 0.28f));
+
+        var skip = new HashSet<string> { "ecran_3", "dossier_1", "dossier_2", "baie_serveurs" }; // remplacés par des Interactable ci-dessous
+        foreach (var part in spec.parts) BuildVehiclePart(part, van.transform, worldX, skip);
+
+        BuildVehicleDoors(spec.doors, van.transform, worldX);
+        BuildVehicleWindows(spec.windows, van.transform, worldX);
+        BuildVehicleLights(spec.lights, van.transform, worldX);
+
+        var vanLightGo = new GameObject("Lumiere_Camionnette", typeof(Light));
+        vanLightGo.transform.SetParent(van.transform, false);
+        vanLightGo.transform.position = new Vector3(worldX, 2.0f, -1f);
+        var vanLight = vanLightGo.GetComponent<Light>();
+        vanLight.type = LightType.Point; vanLight.color = new Color(0.55f, 0.78f, 0.95f); vanLight.intensity = 1.8f; vanLight.range = 4f;
+
+        // ---- Ecran_Cameras : remplace le part décoratif "ecran_3" (écran central du mur d'écrans) ----
+        var ecran3 = spec.FindPart("ecran_3");
+        var ecranPos = new Vector3(worldX + ecran3.center[0], ecran3.center[1], ecran3.center[2]);
+        var scr = Interactable("Ecran_Cameras", interactables, ecranPos, new Vector3(ecran3.size[0], ecran3.size[1], ecran3.size[2]), new Color(0.15f, 0.55f, 0.65f), 1, "", "Caméras", "cameras");
+        var scrRenderer = scr.transform.Find("Visuel").GetComponent<Renderer>();
+        var feedDisplay = scr.AddComponent<CameraFeedDisplay>();
+        SetRef(feedDisplay, "screenRenderer", scrRenderer);
+        SetRefArray(feedDisplay, "feeds", System.Array.ConvertAll(feeds, f => (Object)f));
+        var camScreenInspect = new GameObject("InspectPoint");
+        camScreenInspect.transform.SetParent(scr.transform, false);
+        camScreenInspect.transform.position = ecranPos + new Vector3(0.5f, 0f, 0f);
+        camScreenInspect.transform.rotation = Quaternion.Euler(0, -90, 0); // face à l'écran (-X)
+        SetRef(scr.GetComponent<InteractableObject>(), "inspectFrom", camScreenInspect.transform);
+
+        // ---- Plan_Electrique : remplace le dossier "dossier_1", décalé devant la face avant de l'étagère
+        //      (bloc plein jusqu'à z=-0.05 ; le dossier d'origine du plan était enfoui dedans) ----
+        var d1 = spec.FindPart("dossier_1");
+        var planPos = new Vector3(worldX + d1.center[0], d1.center[1], 0.05f);
+        var plan = Interactable("Plan_Electrique", interactables, planPos, new Vector3(d1.size[0], d1.size[1], d1.size[2]), VehiclePartColor(d1.material), 1, "", "Plan électrique", "plan");
+        Label("PLAN\nELECTRIQUE", planPos + new Vector3(0.15f, 0f, 0f), Quaternion.Euler(0, -90, 0), plan.transform, 0.02f);
+
+        // ---- Note_Coffre : remplace le dossier "dossier_2", même correction ----
+        var d2 = spec.FindPart("dossier_2");
+        var cipPos = new Vector3(worldX + d2.center[0], d2.center[1] + 0.1f, 0.05f);
+        var cip = Interactable("Note_Coffre", interactables, cipPos, new Vector3(d2.size[0], d2.size[1], d2.size[2]), VehiclePartColor(d2.material), 1, "", "Note du coffre", "cipher");
+        Label("NOTE\nCOFFRE", cipPos + new Vector3(0.15f, 0.05f, 0f), Quaternion.Euler(0, -90, 0), cip.transform, 0.02f);
+
+        // ---- Interrupteur : la baie serveurs fait aussi office de coupe-circuit ----
+        var rack = spec.FindPart("baie_serveurs");
+        var rackPos = new Vector3(worldX + rack.center[0], rack.center[1], rack.center[2]);
+        var pw = Interactable("Interrupteur", interactables, rackPos, new Vector3(rack.size[0], rack.size[1], rack.size[2]), VehiclePartColor(rack.material), 1, "", "Alimentation", "power");
+        Label("ALIMENTATION", rackPos + new Vector3(0f, rack.size[1] / 2f + 0.15f, 0f), Quaternion.identity, pw.transform, 0.03f);
+
+        return feedDisplay;
+    }
+
     [MenuItem("Le Casse/Construire les scènes")]
     public static void BuildAll()
     {
@@ -630,8 +1275,8 @@ public static class GameSceneBuilder
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogColor = ColorVoid;
-        RenderSettings.fogStartDistance = 18f;
-        RenderSettings.fogEndDistance = 48f; // s'estompe juste avant le far clip des caméras (50 m)
+        RenderSettings.fogStartDistance = 34f; // la banque fait jusqu'à ~36 m de diagonale (emprise 30x20)
+        RenderSettings.fogEndDistance = 58f; // s'estompe juste avant le far clip des caméras (60 m)
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.22f, 0.21f, 0.24f);
 
@@ -642,127 +1287,15 @@ public static class GameSceneBuilder
         var interactables = new GameObject("Interactables");
         int camOnlyLayer = LayerMask.NameToLayer("CameraOnly");
 
-        // ================= BIJOUTERIE (Joueur A) — 12x12 m autour de l'origine, ambiance chaleureuse =================
-        var bij = new GameObject("Bijouterie"); bij.transform.SetParent(env.transform, false);
-        Box("Sol", bij.transform, new Vector3(0, -0.05f, 0), new Vector3(12, 0.1f, 12), new Color(0.12f, 0.09f, 0.08f));
-        var wallCol = new Color(0.42f, 0.36f, 0.26f); // beige/or mat
-        Box("Mur_N", bij.transform, new Vector3(0, 1.5f, 6), new Vector3(12, 3, 0.2f), wallCol);
-        Box("Mur_S", bij.transform, new Vector3(0, 1.5f, -6), new Vector3(12, 3, 0.2f), wallCol);
-        Box("Mur_E", bij.transform, new Vector3(6, 1.5f, 0), new Vector3(0.2f, 3, 12), wallCol);
-        Box("Mur_O", bij.transform, new Vector3(-6, 1.5f, 0), new Vector3(0.2f, 3, 12), wallCol);
+        // ================= BANQUE (Joueur A) — agence bancaire sur 2 niveaux, générée depuis banque_unity_spec.json =================
+        var feeds = BuildBanque(env.transform, interactables.transform, camOnlyLayer, out Vector3 spawnPoint);
 
-        // 5 tableaux sur le mur nord (ramassables)
-        Color[] paintCols = { new Color(0.7f,0.2f,0.2f), new Color(0.2f,0.5f,0.7f), new Color(0.3f,0.6f,0.3f), new Color(0.8f,0.7f,0.2f), new Color(0.6f,0.3f,0.7f) };
-        for (int i = 1; i <= 5; i++)
-        {
-            float x = -4 + (i - 1) * 2f;
-            var p = Interactable("Tableau_" + i, interactables.transform, new Vector3(x, 1.6f, 5.8f), new Vector3(1.2f, 1.2f, 0.1f), paintCols[i - 1],
-                                 0, "tableau_" + i, "Tableau n°" + i, "");
-            Label(i.ToString(), new Vector3(x, 1.6f, 5.7f), Quaternion.identity, p.transform, 0.08f);
-
-            // Marqueur rouge (visible seulement par les caméras de surveillance) sur le bon tableau,
-            // activé au runtime par PaintingMarker d'après PuzzleManager.CorrectPaintingIndex.
-            var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            marker.name = "Marqueur";
-            marker.transform.SetParent(p.transform, false);
-            marker.transform.position = new Vector3(x, 1.6f, 5.82f);
-            marker.transform.localScale = new Vector3(1.8f, 1.8f, 0.04f); // large bordure : bien visible autour du tableau, pas juste un liseré
-            marker.GetComponent<Renderer>().sharedMaterial = MatEmissive(new Color(0.9f, 0.15f, 0.1f));
-            if (camOnlyLayer >= 0) marker.layer = camOnlyLayer;
-            Object.DestroyImmediate(marker.GetComponent<Collider>());
-            marker.SetActive(false);
-
-            var paintingMarker = p.AddComponent<PaintingMarker>();
-            SetInt(paintingMarker, "paintingIndex", i);
-            SetRef(paintingMarker, "marker", marker);
-        }
-
-        // Boîtier électrique (mur est) — Mode Inspection : vue rapprochée depuis un peu plus loin dans la pièce
-        var box = Interactable("Boitier_Electrique", interactables.transform, new Vector3(5.8f, 1.5f, 0), new Vector3(0.2f, 0.9f, 0.7f), new Color(0.30f, 0.34f, 0.30f), 1, "", "Boîtier électrique", "wire");
-        Label("BOITIER\nELECTRIQUE", new Vector3(5.6f, 2.4f, 0), Quaternion.Euler(0, 90, 0), box.transform, 0.04f);
-        var boxInspect = new GameObject("InspectPoint");
-        boxInspect.transform.SetParent(box.transform, false);
-        boxInspect.transform.position = new Vector3(4.6f, 1.6f, 0f);
-        boxInspect.transform.rotation = Quaternion.Euler(0, 90, 0); // face au boîtier (+X)
-        SetRef(box.GetComponent<InteractableObject>(), "inspectFrom", boxInspect.transform);
-
-        // Coffre (mur ouest) — sombre et métallique, mis en valeur par une petite lumière dorée
-        var safe = Interactable("Coffre", interactables.transform, new Vector3(-5.7f, 0.6f, 0), new Vector3(0.6f, 1.2f, 1.1f), new Color(0.09f, 0.08f, 0.07f), 1, "", "Coffre-fort", "safe");
-        Label("COFFRE", new Vector3(-5.5f, 1.6f, 0), Quaternion.Euler(0, -90, 0), safe.transform, 0.05f);
-        var safeInspect = new GameObject("InspectPoint");
-        safeInspect.transform.SetParent(safe.transform, false);
-        safeInspect.transform.position = new Vector3(-4.7f, 0.9f, 0f);
-        safeInspect.transform.rotation = Quaternion.Euler(0, -90, 0); // face au coffre (-X)
-        SetRef(safe.GetComponent<InteractableObject>(), "inspectFrom", safeInspect.transform);
-        var safeLightGo = new GameObject("Lumiere_Coffre", typeof(Light));
-        safeLightGo.transform.SetParent(safe.transform, false);
-        safeLightGo.transform.position = safe.transform.position + new Vector3(0.7f, 0.9f, 0f);
-        var safeLight = safeLightGo.GetComponent<Light>();
-        safeLight.type = LightType.Point; safeLight.color = ColorAccent; safeLight.intensity = 2.4f; safeLight.range = 4f;
-
-        // Levier (mur sud)
-        var lever = Interactable("Levier", interactables.transform, new Vector3(0, 1.2f, -5.8f), new Vector3(0.4f, 0.8f, 0.3f), new Color(0.62f, 0.14f, 0.12f), 1, "", "Levier", "lever");
-        Label("LEVIER", new Vector3(0, 1.9f, -5.6f), Quaternion.Euler(0, 180, 0), lever.transform, 0.05f);
-
-        // Caméras de surveillance : filment réellement la bijouterie, affichées sur l'écran de la camionnette.
-        var surveillance = new GameObject("Surveillance"); surveillance.transform.SetParent(bij.transform, false);
-        var camTableauxGo = new GameObject("Camera_Tableaux", typeof(Camera));
-        camTableauxGo.transform.SetParent(surveillance.transform, false);
-        camTableauxGo.transform.position = new Vector3(0f, 2.6f, -1f);
-        camTableauxGo.transform.rotation = Quaternion.LookRotation(new Vector3(0f, -0.15f, 1f).normalized);
-        var camTableaux = camTableauxGo.GetComponent<Camera>();
-        camTableaux.fieldOfView = 55f;
-        camTableaux.farClipPlane = 20f;
-        var rtTableaux = EnsureRenderTexture("RT_Tableaux");
-        camTableaux.targetTexture = rtTableaux;
-
-        var camEntreeGo = new GameObject("Camera_Salle", typeof(Camera));
-        camEntreeGo.transform.SetParent(surveillance.transform, false);
-        camEntreeGo.transform.position = new Vector3(-5.2f, 2.6f, -5.2f);
-        camEntreeGo.transform.rotation = Quaternion.LookRotation(new Vector3(0.55f, -0.15f, 0.82f).normalized);
-        var camEntree = camEntreeGo.GetComponent<Camera>();
-        camEntree.fieldOfView = 70f;
-        camEntree.farClipPlane = 20f;
-        var rtEntree = EnsureRenderTexture("RT_Salle");
-        camEntree.targetTexture = rtEntree;
-
-        // ================= CAMIONNETTE (Joueur B) — à 100 m sur X, ambiance froide/utilitaire =================
-        var van = new GameObject("Camionnette"); van.transform.SetParent(env.transform, false);
-        var vanCol = new Color(0.18f, 0.20f, 0.24f); // gris-bleu acier
-        Box("Sol", van.transform, new Vector3(100, -0.05f, 0), new Vector3(4, 0.1f, 6), new Color(0.10f, 0.11f, 0.13f));
-        Box("Mur_N", van.transform, new Vector3(100, 1.25f, 3), new Vector3(4, 2.5f, 0.2f), vanCol);
-        Box("Mur_S", van.transform, new Vector3(100, 1.25f, -3), new Vector3(4, 2.5f, 0.2f), vanCol);
-        Box("Mur_E", van.transform, new Vector3(102, 1.25f, 0), new Vector3(0.2f, 2.5f, 6), vanCol);
-        Box("Mur_O", van.transform, new Vector3(98, 1.25f, 0), new Vector3(0.2f, 2.5f, 6), vanCol);
-        Box("Plafond", van.transform, new Vector3(100, 2.55f, 0), new Vector3(4, 0.1f, 6), vanCol);
-
-        var vanLightGo = new GameObject("Lumiere_Camionnette", typeof(Light));
-        vanLightGo.transform.SetParent(van.transform, false);
-        vanLightGo.transform.position = new Vector3(100, 2.0f, 0);
-        var vanLight = vanLightGo.GetComponent<Light>();
-        vanLight.type = LightType.Point; vanLight.color = new Color(0.55f, 0.78f, 0.95f); vanLight.intensity = 1.6f; vanLight.range = 6f;
-
-        var scr = Interactable("Ecran_Cameras", interactables.transform, new Vector3(100, 1.4f, 2.85f), new Vector3(1.6f, 0.9f, 0.1f), new Color(0.15f, 0.55f, 0.65f), 1, "", "Caméras", "cameras");
-        Label("CAMERAS", new Vector3(100, 2.1f, 2.7f), Quaternion.identity, scr.transform, 0.05f);
-        var scrRenderer = scr.transform.Find("Visuel").GetComponent<Renderer>();
-        var feedDisplay = scr.AddComponent<CameraFeedDisplay>();
-        SetRef(feedDisplay, "screenRenderer", scrRenderer);
-        SetRefArray(feedDisplay, "feeds", new Object[] { rtTableaux, rtEntree });
-        var camScreenInspect = new GameObject("InspectPoint");
-        camScreenInspect.transform.SetParent(scr.transform, false);
-        camScreenInspect.transform.position = new Vector3(100f, 1.4f, 2.0f);
-        camScreenInspect.transform.rotation = Quaternion.identity; // face à l'écran (+Z)
-        SetRef(scr.GetComponent<InteractableObject>(), "inspectFrom", camScreenInspect.transform);
-        var plan = Interactable("Plan_Electrique", interactables.transform, new Vector3(101.85f, 1.4f, 0), new Vector3(0.1f, 1f, 1.3f), new Color(0.2f, 0.4f, 0.75f), 1, "", "Plan électrique", "plan");
-        Label("PLAN\nELECTRIQUE", new Vector3(101.7f, 2.2f, 0), Quaternion.Euler(0, 90, 0), plan.transform, 0.04f);
-        var cip = Interactable("Note_Coffre", interactables.transform, new Vector3(98.15f, 1.4f, 0), new Vector3(0.1f, 1f, 1f), new Color(0.75f, 0.7f, 0.5f), 1, "", "Note du coffre", "cipher");
-        Label("NOTE\nCOFFRE", new Vector3(98.3f, 2.2f, 0), Quaternion.Euler(0, -90, 0), cip.transform, 0.04f);
-        var pw = Interactable("Interrupteur", interactables.transform, new Vector3(100, 1.4f, -2.85f), new Vector3(0.6f, 0.6f, 0.1f), ColorDanger, 1, "", "Alimentation", "power");
-        Label("ALIMENTATION", new Vector3(100, 2.0f, -2.7f), Quaternion.Euler(0, 180, 0), pw.transform, 0.04f);
+        // ================= CAMIONNETTE (Joueur B) — à 100 m sur X, générée depuis camionnette_unity_spec.json =================
+        var feedDisplay = BuildCamionnette(env.transform, interactables.transform, feeds);
 
         // ================= RIG A : Infiltré =================
         var rigA = new GameObject("RigInfiltre", typeof(CharacterController));
-        rigA.transform.position = new Vector3(0, 0, -3);
+        rigA.transform.position = spawnPoint;
         var cc = rigA.GetComponent<CharacterController>();
         cc.height = 1.8f; cc.center = new Vector3(0, 0.9f, 0); cc.radius = 0.3f;
         var pivotA = new GameObject("CameraPivot"); pivotA.transform.SetParent(rigA.transform, false);
@@ -771,7 +1304,7 @@ public static class GameSceneBuilder
         camA.transform.SetParent(pivotA.transform, false);
         camA.tag = "MainCamera";
         var camAComp = camA.GetComponent<Camera>();
-        camAComp.farClipPlane = 50f; // les salles sont à 100 m l'une de l'autre : on ne doit pas voir l'autre depuis ici
+        camAComp.farClipPlane = 60f; // les salles sont à 100 m l'une de l'autre : on ne doit pas voir l'autre depuis ici
         if (camOnlyLayer >= 0) camAComp.cullingMask = ~(1 << camOnlyLayer); // ne voit pas les marqueurs réservés aux caméras de surveillance
         camAComp.clearFlags = CameraClearFlags.SolidColor;
         camAComp.backgroundColor = ColorVoid; // se fond avec le brouillard au-delà du far clip
@@ -824,12 +1357,13 @@ public static class GameSceneBuilder
 
         // ================= RIG B : Support =================
         var rigB = new GameObject("RigSupport");
-        rigB.transform.position = new Vector3(100, 1.4f, 0);
+        rigB.transform.position = new Vector3(100f - 0.3f, 1.05f, -1.2f); // assis face à ecran_3 (même hauteur/profondeur)
+        rigB.transform.rotation = Quaternion.Euler(0f, -90f, 0f); // face aux écrans (-X)
         var camB = new GameObject("Camera", typeof(Camera), typeof(AudioListener));
         camB.transform.SetParent(rigB.transform, false);
         camB.tag = "MainCamera";
         var camBComp = camB.GetComponent<Camera>();
-        camBComp.farClipPlane = 50f; // idem : ne pas voir la bijouterie depuis la camionnette
+        camBComp.farClipPlane = 60f; // idem : ne pas voir la banque depuis la camionnette
         camBComp.clearFlags = CameraClearFlags.SolidColor;
         camBComp.backgroundColor = ColorVoid;
         var look = rigB.AddComponent<VanLookController>();
