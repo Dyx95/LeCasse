@@ -17,8 +17,12 @@ public class VanLookController : MonoBehaviour
     [SerializeField] float tapMaxMovement = 20f; // pixels
     [SerializeField] float interactRange = 50f;
     [SerializeField] LayerMask interactMask = ~0;
+    [Tooltip("Optionnel : chaise pivotante qui suit le regard (sinon son dossier masque ce qui est derrière le joueur).")]
+    [SerializeField] Transform swivel;
 
     float yaw, pitch;
+    float startYaw;
+    Quaternion swivelStart;
     float touchStartTime;
     Vector2 touchStartPos;
     bool startedOverUI;
@@ -27,7 +31,9 @@ public class VanLookController : MonoBehaviour
     {
         if (vanCamera == null) vanCamera = GetComponentInChildren<Camera>();
         Vector3 e = transform.eulerAngles;
-        yaw = e.y;
+        yaw = startYaw = e.y;
+        pitch = e.x > 180f ? e.x - 360f : e.x;
+        if (swivel != null) swivelStart = swivel.rotation;
     }
 
     void OnEnable()
@@ -66,6 +72,7 @@ public class VanLookController : MonoBehaviour
                 yaw += delta.x;
                 pitch = Mathf.Clamp(pitch - delta.y, -maxPitch, maxPitch);
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+                if (swivel != null) swivel.rotation = Quaternion.Euler(0f, yaw - startYaw, 0f) * swivelStart;
                 break;
 
             case TouchPhase.Ended:
