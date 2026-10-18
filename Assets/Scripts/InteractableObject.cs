@@ -13,6 +13,8 @@ public class InteractableObject : MonoBehaviour
     [SerializeField] string panelId = "";
     [Tooltip("Optionnel : point de vue depuis lequel basculer en Mode Inspection (voir InspectionController). Si vide, pas d'inspection, juste le panneau.")]
     [SerializeField] Transform inspectFrom;
+    [Tooltip("Optionnel : point autour duquel tourne le Mode Inspection (par défaut, cet objet).")]
+    [SerializeField] Transform inspectTarget;
 
     [Tooltip("Appelé à chaque interaction (ex : ouvrir le Mode Inspection).")]
     public UnityEvent<InteractableObject> onInteracted;
@@ -33,7 +35,7 @@ public class InteractableObject : MonoBehaviour
         }
 
         if (inspectFrom != null && InspectionController.Instance != null)
-            InspectionController.Instance.Enter(inspectFrom, transform);
+            InspectionController.Instance.Enter(inspectFrom, inspectTarget != null ? inspectTarget : transform);
 
         if (!string.IsNullOrEmpty(panelId) && PuzzlePanels.Current != null)
             PuzzlePanels.Current.Open(panelId);
