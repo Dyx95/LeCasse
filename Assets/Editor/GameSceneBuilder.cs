@@ -19,6 +19,15 @@ public static class GameSceneBuilder
     static Material textMaterial;
     static Sprite circleSprite;
     static Sprite roundedSprite;
+    // Menu (lobby), chat et joystick
+    static Sprite strokeSprite;
+    static Sprite glowSprite;
+    static Sprite ringSprite;
+    static Sprite vignetteSprite;
+    static Texture2D gridTexture;
+    static Font displayFont; // Orbitron : titres et gros boutons, ton "jeu"
+    static Font bodyFont;
+    static Font bodyBoldFont;
 
     // Palette "braquage" : sombre et chaleureux, accents or/laiton, danger en rouge profond.
     static readonly Color ColorVoid = new Color(0.035f, 0.04f, 0.055f);
@@ -76,17 +85,13 @@ public static class GameSceneBuilder
     /// <summary>
     /// Génère (ou réutilise) un rectangle à coins arrondis, importé en Sprite 9-sliced, pour que
     /// boutons, champs et panneaux flottants aient des coins doux à n'importe quelle taille.
+    /// stroke > 0 : seulement le contour (liseré), de cette épaisseur en pixels.
     /// </summary>
-    static Sprite EnsureRoundedSprite()
+    static Sprite EnsureRoundedSprite(string path = "Assets/Generated/rounded.png", float stroke = 0f)
     {
-        const string path = "Assets/Generated/rounded.png";
-        if (!AssetDatabase.IsValidFolder("Assets/Generated"))
-            AssetDatabase.CreateFolder("Assets", "Generated");
-
         const int size = 128;
         const float radius = 26f;
         const float border = 34f; // zone protégée du 9-slice (coins non déformés)
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         var half = new Vector2(size / 2f - 2f, size / 2f - 2f);
         var pixels = new Color[size * size];
         for (int y = 0; y < size; y++)
@@ -99,25 +104,108 @@ public static class GameSceneBuilder
                 float inside = Mathf.Min(Mathf.Max(q.x, q.y), 0f);
                 float dist = outside + inside - radius;
                 float alpha = Mathf.Clamp01(0.5f - dist);
+                if (stroke > 0f) alpha *= Mathf.Clamp01(dist + stroke + 0.5f);
                 pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
             }
         }
+        SaveGenerated(path, size, pixels, TextureImporterType.Sprite, TextureWrapMode.Clamp, border);
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    /// <summary>Halo radial blanc (opaque au centre, transparent au bord) : lueurs, faisceaux laser étirés.</summary>
+    static Sprite EnsureGlowSprite()
+    {
+        const string path = "Assets/Generated/glow.png";
+        const int size = 128;
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size / 2f, size / 2f)) / (size / 2f);
+                float a = Mathf.Clamp01(1f - d);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, a * a);
+            }
+        SaveGenerated(path, size, pixels, TextureImporterType.Sprite, TextureWrapMode.Clamp, 0f);
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    /// <summary>Anneau fin antialiasé (contour du joystick, cerclage de la poignée).</summary>
+    static Sprite EnsureRingSprite()
+    {
+        const string path = "Assets/Generated/ring.png";
+        const int size = 256;
+        const float radius = 124f, width = 6f;
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size / 2f, size / 2f));
+                float a = Mathf.Clamp01(width / 2f + 0.5f - Mathf.Abs(d - (radius - width / 2f)));
+                pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+            }
+        SaveGenerated(path, size, pixels, TextureImporterType.Sprite, TextureWrapMode.Clamp, 0f);
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    /// <summary>Vignette : transparente au centre, sombre sur les bords, pour concentrer le regard sur le menu.</summary>
+    static Sprite EnsureVignetteSprite()
+    {
+        const string path = "Assets/Generated/vignette.png";
+        const int size = 256;
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size / 2f, size / 2f)) / (size / 2f);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.35f, d)));
+            }
+        SaveGenerated(path, size, pixels, TextureImporterType.Sprite, TextureWrapMode.Clamp, 0f);
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+    }
+
+    /// <summary>Tuile de quadrillage façon plan d'architecte (répétable), pour le fond du menu.</summary>
+    static Texture2D EnsureGridTexture()
+    {
+        const string path = "Assets/Generated/grid.png";
+        const int size = 128;
+        var pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                bool major = x < 2 || y < 2;                                  // trait principal
+                bool minor = (x % 32 == 0 || y % 32 == 0);                     // sous-division
+                bool cross = (x == 64 && y > 58 && y < 70) || (y == 64 && x > 58 && x < 70); // repère central
+                float a = major ? 1f : (cross ? 0.8f : (minor ? 0.35f : 0f));
+                pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+            }
+        SaveGenerated(path, size, pixels, TextureImporterType.Default, TextureWrapMode.Repeat, 0f);
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    /// <summary>
+    /// Écrit des pixels générés en PNG dans Assets/Generated et règle l'import. Un vrai asset est
+    /// nécessaire : une texture purement en mémoire ne survit pas à la sauvegarde de la scène.
+    /// </summary>
+    static void SaveGenerated(string path, int size, Color[] pixels, TextureImporterType type, TextureWrapMode wrap, float border)
+    {
+        if (!AssetDatabase.IsValidFolder("Assets/Generated"))
+            AssetDatabase.CreateFolder("Assets", "Generated");
+
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.SetPixels(pixels);
         tex.Apply();
-
         File.WriteAllBytes(path, tex.EncodeToPNG());
         Object.DestroyImmediate(tex);
         AssetDatabase.ImportAsset(path);
 
         var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-        importer.textureType = TextureImporterType.Sprite;
-        importer.spriteImportMode = SpriteImportMode.Single;
+        importer.textureType = type;
+        if (type == TextureImporterType.Sprite) importer.spriteImportMode = SpriteImportMode.Single;
         importer.alphaIsTransparency = true;
         importer.mipmapEnabled = false;
+        importer.wrapMode = wrap;
         importer.spriteBorder = new Vector4(border, border, border, border);
         importer.SaveAndReimport();
-
-        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
     // ---------- Helpers UI ----------
@@ -177,6 +265,7 @@ public static class GameSceneBuilder
         var lbl = MakeText(go.transform, "Label", label, 40, new Vector2(0.5f, 0.5f), Vector2.zero, dim);
         lbl.color = labelColor;
         lbl.fontStyle = FontStyle.Bold;
+        go.AddComponent<UiPressScale>(); // le bouton s'enfonce sous le doigt
         return go;
     }
 
@@ -194,12 +283,6 @@ public static class GameSceneBuilder
         var lb = go.AddComponent<LobbyButton>();
         lb.kind = kind; lb.screenId = screenId;
         return go;
-    }
-
-    static GameObject MakeBackButton(Transform parent)
-    {
-        return MakeLobbyButton(parent, "BoutonRetour", "Retour", new Vector2(0, 1), new Vector2(170, -80), new Vector2(280, 100),
-                               ColorNeutral, LobbyButton.Kind.OpenScreen, "main");
     }
 
     static void StretchFull(RectTransform rt)
@@ -479,33 +562,98 @@ public static class GameSceneBuilder
 
         // Coin bas-droit d'UI_Partage : libre (Chrono en haut-centre, Statut en haut-droite,
         // Changer de rôle en haut-gauche, Toast en bas-centre).
-        var toggle = MakeButtonBase(hud, "BoutonChat", "Chat", new Vector2(1, 0), new Vector2(-150, 70), new Vector2(240, 100), ColorInfo);
+        var toggle = MakeButtonBase(hud, "BoutonChat", "CHAT", new Vector2(1, 0), new Vector2(-60 - 120, 40 + 50), new Vector2(240, 100), ColorInfo);
+        RestyleLabel(toggle, displayFont, 30);
+        AddDropShadow(toggle);
 
-        var panelGo = new GameObject("ChatPanel", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-        panelGo.transform.SetParent(hud, false);
-        var prt = (RectTransform)panelGo.transform;
-        prt.anchorMin = prt.anchorMax = new Vector2(1, 0);
-        prt.anchoredPosition = new Vector2(-480, 400);
-        prt.sizeDelta = new Vector2(900, 560);
-        var panelImg = panelGo.GetComponent<UnityEngine.UI.Image>();
-        panelImg.color = ColorPanelBg; panelImg.sprite = roundedSprite; panelImg.type = UnityEngine.UI.Image.Type.Sliced;
+        // Même langage visuel que le lobby : carte sombre arrondie, liseré, ombre portée.
+        var panel = MakeCard(hud, "ChatPanel", new Vector2(1, 0), new Vector2(-60 - 450, 160 + 300), new Vector2(900, 600), ColorCard, ColorStroke, true);
+        var panelGo = panel.gameObject;
+        panelGo.GetComponent<UnityEngine.UI.Image>().raycastTarget = true; // les touchers ne traversent pas le panneau
         panelGo.SetActive(false);
 
-        var titre = MakeText(panelGo.transform, "Titre", "CHAT", 44, half, new Vector2(0, 230), new Vector2(840, 80));
-        titre.color = ColorAccent; titre.fontStyle = FontStyle.Bold;
+        MakeLabel(panel, "Titre", "CHAT", displayFont, 40, ColorAccent, TextAnchor.MiddleLeft, half, new Vector2(-180, 250), new Vector2(480, 60));
+        var dot = MakeImage(panel, "Voyant", ColorInfoLight, half, new Vector2(-276, 250), new Vector2(14, 14), false);
+        dot.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        var dotFx = dot.gameObject.AddComponent<LobbyFx>();
+        dotFx.mode = LobbyFx.Mode.Pulse; dotFx.amount = new Vector2(0.3f, 1f); dotFx.period = 1.6f;
+        MakeLabel(panel, "Canal", "Canal sécurisé", bodyBoldFont, 24, ColorInfoLight, TextAnchor.MiddleLeft, half, new Vector2(-110, 250), new Vector2(300, 40));
+        var close = MakeButtonBase(panel, "BoutonFermer", "X", half, new Vector2(385, 250), new Vector2(80, 80), ColorNeutral);
+        RestyleLabel(close, displayFont, 30);
+        close.AddComponent<PanelToggle>().panel = panelGo;
+        MakeImage(panel, "Separateur", ColorStroke, half, new Vector2(0, 200), new Vector2(840, 2), false);
 
-        var view = MakeText(panelGo.transform, "Historique", "", 32, half, new Vector2(0, 40), new Vector2(840, 300));
-        view.alignment = TextAnchor.LowerLeft;
-        view.gameObject.AddComponent<ChatView>();
+        var history = MakeCard(panel, "Historique_Fond", half, new Vector2(0, 25), new Vector2(840, 320), new Color(0f, 0f, 0f, 0.30f), ColorStroke, false);
+        var view = MakeLabel(history, "Historique", "", bodyFont, 28, ColorTextPrimary, TextAnchor.LowerLeft, half, Vector2.zero, new Vector2(790, 290));
+        var chatView = view.gameObject.AddComponent<ChatView>();
+        var cv = new SerializedObject(chatView);
+        cv.FindProperty("visibleLines").intValue = 7;
+        cv.FindProperty("senderColor").stringValue = "#" + ColorUtility.ToHtmlStringRGB(ColorInfoLight);
+        cv.FindProperty("emptyText").stringValue = "<color=#" + ColorUtility.ToHtmlStringRGB(ColorTextSecondary) + ">Aucun message. Coordonnez-vous ici avec votre partenaire.</color>";
+        cv.ApplyModifiedPropertiesWithoutUndo();
 
-        var input = MakeInput(panelGo.transform, "Champ", "Message...", half, new Vector2(-150, -220), new Vector2(560, 100), 120);
+        var input = MakeInput(panel, "Champ", "Message...", half, new Vector2(-130, -225), new Vector2(580, 96), 120);
+        input.image.color = ColorFieldDark;
+        input.textComponent.font = bodyFont; input.textComponent.fontSize = 32;
+        ((Text)input.placeholder).font = bodyFont; ((Text)input.placeholder).fontSize = 32;
+        AddStroke((RectTransform)input.transform, ColorStroke);
 
-        var sendBtn = MakeButtonBase(panelGo.transform, "BoutonEnvoyer", "Envoyer", half, new Vector2(310, -220), new Vector2(220, 100), ColorInfo);
+        var sendBtn = MakeButtonBase(panel, "BoutonEnvoyer", "ENVOYER", half, new Vector2(300, -225), new Vector2(240, 96), ColorInfo);
+        RestyleLabel(sendBtn, displayFont, 24);
         var sendComp = sendBtn.AddComponent<ChatSendButton>();
         sendComp.input = input;
 
         var pt = toggle.AddComponent<PanelToggle>();
         pt.panel = panelGo;
+
+        // Pastille "messages non lus" sur le coin du bouton.
+        var badge = MakeImage(toggle.transform, "NonLus", ColorDanger, new Vector2(1, 1), new Vector2(-8, -8), new Vector2(48, 48), false);
+        badge.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        var badgeCount = MakeLabel(badge, "Nombre", "1", bodyBoldFont, 24, Color.white, TextAnchor.MiddleCenter, half, Vector2.zero, new Vector2(48, 48));
+        var unread = toggle.AddComponent<ChatUnreadBadge>();
+        unread.chatPanel = panelGo; unread.badge = badge.gameObject; unread.countText = badgeCount;
+        badge.gameObject.SetActive(false);
+    }
+
+    /// <summary>
+    /// Joystick de déplacement : socle sombre cerclé avec 4 repères de direction, poignée dorée avec halo.
+    /// Le CanvasGroup le rend discret au repos ; VirtualJoystick l'allume sous le doigt.
+    /// </summary>
+    static VirtualJoystick MakeJoystick(Transform hud)
+    {
+        var half = new Vector2(0.5f, 0.5f);
+        var joyBg = MakeImage(hud, "Joystick", new Color(0f, 0f, 0f, 0.35f), Vector2.zero, new Vector2(300, 300), new Vector2(360, 360), true);
+        joyBg.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        var group = joyBg.gameObject.AddComponent<CanvasGroup>();
+        group.alpha = 0.6f;
+        MakeImage(joyBg, "Anneau", new Color(1f, 1f, 1f, 0.28f), half, Vector2.zero, new Vector2(360, 360), false)
+            .GetComponent<UnityEngine.UI.Image>().sprite = ringSprite;
+        MakeImage(joyBg, "AnneauInterieur", new Color(1f, 1f, 1f, 0.08f), half, Vector2.zero, new Vector2(200, 200), false)
+            .GetComponent<UnityEngine.UI.Image>().sprite = ringSprite;
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = i * 90f;
+            var dir = new Vector2(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad));
+            var arrow = MakeLabel(joyBg, "Repere", ">", displayFont, 34, new Color(1f, 1f, 1f, 0.45f), TextAnchor.MiddleCenter, half, dir * 145f, new Vector2(50, 50));
+            arrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, angle);
+        }
+
+        // La poignée est un conteneur : halo + disque + cerclage bougent ensemble.
+        var handle = new GameObject("Handle", typeof(RectTransform));
+        handle.transform.SetParent(joyBg, false);
+        var hrt = (RectTransform)handle.transform;
+        hrt.anchorMin = hrt.anchorMax = half; hrt.sizeDelta = new Vector2(150, 150);
+        MakeImage(hrt, "Halo", new Color(ColorAccent.r, ColorAccent.g, ColorAccent.b, 0.35f), half, Vector2.zero, new Vector2(300, 300), false)
+            .GetComponent<UnityEngine.UI.Image>().sprite = glowSprite;
+        var disc = MakeImage(hrt, "Disque", ColorAccent, half, Vector2.zero, new Vector2(150, 150), false);
+        disc.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        AddDropShadow(disc.gameObject);
+        MakeImage(hrt, "Cerclage", new Color(ColorOnAccent.r, ColorOnAccent.g, ColorOnAccent.b, 0.35f), half, Vector2.zero, new Vector2(100, 100), false)
+            .GetComponent<UnityEngine.UI.Image>().sprite = ringSprite;
+
+        var joy = joyBg.gameObject.AddComponent<VirtualJoystick>();
+        SetRef(joy, "background", joyBg); SetRef(joy, "handle", hrt); SetRef(joy, "fade", group);
+        return joy;
     }
 
     // ========================================================================================
@@ -1083,6 +1231,14 @@ public static class GameSceneBuilder
         textMaterial = EnsureTextMaterial();
         circleSprite = EnsureCircleSprite();
         roundedSprite = EnsureRoundedSprite();
+        strokeSprite = EnsureRoundedSprite("Assets/Generated/rounded_stroke.png", 4f);
+        glowSprite = EnsureGlowSprite();
+        ringSprite = EnsureRingSprite();
+        vignetteSprite = EnsureVignetteSprite();
+        gridTexture = EnsureGridTexture();
+        displayFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Orbitron-Black.ttf");
+        bodyFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/OpenSans-Regular.ttf");
+        bodyBoldFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/OpenSans-Bold.ttf");
         EnsureLayer("CameraOnly"); // marqueurs visibles seulement par les caméras de surveillance
         BuildGame();
         BuildLobby();
@@ -1095,10 +1251,145 @@ public static class GameSceneBuilder
         Debug.Log("[GameSceneBuilder] Scènes Lobby et Game construites.");
     }
 
+    // ---------- Helpers du menu (lobby) ----------
+    static readonly Color ColorCard = new Color(0.085f, 0.095f, 0.13f, 0.97f);
+    static readonly Color ColorStroke = new Color(1f, 1f, 1f, 0.10f);
+    static readonly Color ColorInfoLight = new Color(0.55f, 0.80f, 0.90f); // bleu clair lisible sur fond sombre
+    static readonly Color ColorOnAccent = new Color(0.12f, 0.10f, 0.06f);
+    static readonly Color ColorLaser = new Color(1f, 0.16f, 0.14f);
+    static readonly Color ColorFieldDark = new Color(0f, 0f, 0f, 0.40f); // le blanc translucide du jeu ressort gris clair sur les cartes
+
+    static RectTransform MakeStretch(Transform parent, string name)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var rt = (RectTransform)go.transform;
+        StretchFull(rt);
+        return rt;
+    }
+
+    static Text MakeLabel(Transform parent, string name, string content, Font f, int size, Color color, TextAnchor align, Vector2 anchor, Vector2 pos, Vector2 dim)
+    {
+        var t = MakeText(parent, name, content, size, anchor, pos, dim);
+        t.font = f; t.color = color; t.alignment = align;
+        return t;
+    }
+
+    /// <summary>Change la police du libellé d'un bouton (les polices du menu ont déjà leur graisse, pas de gras simulé).</summary>
+    static Text RestyleLabel(GameObject button, Font f, int size)
+    {
+        var t = button.transform.Find("Label").GetComponent<Text>();
+        t.font = f; t.fontSize = size; t.fontStyle = FontStyle.Normal;
+        return t;
+    }
+
+    /// <summary>Liseré arrondi par-dessus un élément (contour de carte, de champ, de bouton secondaire).</summary>
+    static void AddStroke(RectTransform target, Color color)
+    {
+        var s = MakeImage(target, "Lisere", color, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, false);
+        StretchFull(s);
+        var img = s.GetComponent<UnityEngine.UI.Image>();
+        img.sprite = strokeSprite; img.type = UnityEngine.UI.Image.Type.Sliced;
+    }
+
+    static void AddDropShadow(GameObject go)
+    {
+        var s = go.AddComponent<Shadow>();
+        s.effectColor = new Color(0f, 0f, 0f, 0.55f);
+        s.effectDistance = new Vector2(0f, -10f);
+    }
+
+    static RectTransform MakeCard(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 dim, Color fill, Color stroke, bool shadow)
+    {
+        var rt = MakeImage(parent, name, fill, anchor, pos, dim, false);
+        var img = rt.GetComponent<UnityEngine.UI.Image>();
+        img.sprite = roundedSprite; img.type = UnityEngine.UI.Image.Type.Sliced;
+        if (shadow) AddDropShadow(rt.gameObject);
+        AddStroke(rt, stroke);
+        return rt;
+    }
+
+    /// <summary>Gros bouton du menu principal : titre + sous-titre explicatif + chevron.</summary>
+    static GameObject MakeMenuButton(Transform parent, string name, string title, string subtitle, Vector2 anchor, Vector2 pos, Vector2 dim, bool primary, LobbyButton.Kind kind, string screenId)
+    {
+        var fill = primary ? ColorAccent : new Color(0.12f, 0.135f, 0.18f, 0.95f);
+        var go = MakeLobbyButton(parent, name, title, anchor, pos, dim, fill, kind, screenId);
+        var titleColor = primary ? ColorOnAccent : ColorAccent;
+        var subColor = primary ? new Color(ColorOnAccent.r, ColorOnAccent.g, ColorOnAccent.b, 0.8f) : ColorTextSecondary;
+
+        var lbl = RestyleLabel(go, displayFont, 44);
+        lbl.color = titleColor; lbl.alignment = TextAnchor.MiddleLeft;
+        lbl.rectTransform.sizeDelta = new Vector2(dim.x - 140, 64);
+        lbl.rectTransform.anchoredPosition = new Vector2(-30, 24);
+        MakeLabel(go.transform, "SousTitre", subtitle, bodyFont, 28, subColor, TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(-30, -32), new Vector2(dim.x - 140, 44));
+        MakeLabel(go.transform, "Chevron", ">", displayFont, 48, titleColor, TextAnchor.MiddleCenter, new Vector2(1, 0.5f), new Vector2(-55, 0), new Vector2(60, 80));
+        if (!primary) AddStroke((RectTransform)go.transform, new Color(ColorAccent.r, ColorAccent.g, ColorAccent.b, 0.85f));
+        AddDropShadow(go);
+        return go;
+    }
+
+    static void MakeRoleCard(Transform parent, string name, string role, string desc, Color accent, Vector2 anchor, Vector2 pos)
+    {
+        var card = MakeCard(parent, name, anchor, pos, new Vector2(430, 170), new Color(0.10f, 0.11f, 0.15f, 0.85f), ColorStroke, false);
+        MakeImage(card, "Accent", accent, new Vector2(0, 0.5f), new Vector2(18, 0), new Vector2(6, 120), false);
+        MakeLabel(card, "Role", role, displayFont, 30, accent, TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(15, 45), new Vector2(360, 44));
+        MakeLabel(card, "Description", desc, bodyFont, 25, ColorTextSecondary, TextAnchor.UpperLeft, new Vector2(0.5f, 0.5f), new Vector2(15, -25), new Vector2(360, 80));
+    }
+
+    static Text MakeFieldLabel(Transform parent, string content, float y)
+    {
+        return MakeLabel(parent, "Label", content, bodyBoldFont, 24, ColorTextSecondary, TextAnchor.MiddleLeft, new Vector2(0.5f, 0.5f), new Vector2(0, y), new Vector2(820, 40));
+    }
+
+    static void MakeOptionSlider(Transform parent, string name, Vector2 pos, VolumeSlider.Target target)
+    {
+        var slider = MakeSlider(parent, name, new Vector2(0.5f, 0.5f), pos, new Vector2(500, 44), target);
+        // Les ancres verticales de la poignée suivent la hauteur du curseur (44) : +12 donne un disque de 56, assez gros pour le doigt.
+        ((RectTransform)slider.handleRect).sizeDelta = new Vector2(56, 12);
+        slider.transform.Find("Background").GetComponent<UnityEngine.UI.Image>().color = ColorFieldDark;
+    }
+
+    /// <summary>Faisceau laser de sécurité qui balaie lentement le fond (halo + trait fin).</summary>
+    static void MakeLaser(Transform parent, string name, bool horizontal, float amplitude, float period, float phase, float alpha)
+    {
+        var line = horizontal ? new Vector2(0f, 0.5f) : new Vector2(0.5f, 0f);
+        var lineEnd = horizontal ? new Vector2(1f, 0.5f) : new Vector2(0.5f, 1f);
+
+        var rt = MakeImage(parent, name, new Color(ColorLaser.r, ColorLaser.g, ColorLaser.b, alpha), line, Vector2.zero, Vector2.zero, false);
+        rt.GetComponent<UnityEngine.UI.Image>().sprite = glowSprite;
+        rt.anchorMin = line; rt.anchorMax = lineEnd;
+        rt.sizeDelta = horizontal ? new Vector2(0, 36) : new Vector2(36, 0);
+        rt.anchoredPosition = Vector2.zero;
+
+        var core = MakeImage(rt, "Coeur", new Color(1f, 0.45f, 0.40f, alpha * 2f), line, Vector2.zero, Vector2.zero, false);
+        core.anchorMin = line; core.anchorMax = lineEnd;
+        core.sizeDelta = horizontal ? new Vector2(0, 2) : new Vector2(2, 0);
+        core.anchoredPosition = Vector2.zero;
+
+        var fx = rt.gameObject.AddComponent<LobbyFx>();
+        fx.mode = horizontal ? LobbyFx.Mode.SweepY : LobbyFx.Mode.SweepX;
+        fx.amount = new Vector2(amplitude, 0f); fx.period = period; fx.phase = phase;
+    }
+
+    /// <summary>Écran secondaire du lobby : bouton Retour en haut à gauche + carte centrale titrée. Renvoie la carte.</summary>
+    static RectTransform MakeModalScreen(Transform parent, string id, string title, out GameObject screen)
+    {
+        screen = MakeStretch(parent, "Screen_" + id).gameObject;
+        var back = MakeLobbyButton(screen.transform, "BoutonRetour", "< RETOUR", new Vector2(0, 1), new Vector2(60 + 130, -50 - 45), new Vector2(260, 90),
+                                   ColorNeutral, LobbyButton.Kind.OpenScreen, "main");
+        RestyleLabel(back, displayFont, 26);
+        var card = MakeCard(screen.transform, "Carte", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1000, 780), ColorCard, ColorStroke, true);
+        MakeLabel(card, "Title", title, displayFont, 52, ColorAccent, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0, 310), new Vector2(940, 80));
+        MakeImage(card, "Separateur", ColorStroke, new Vector2(0.5f, 0.5f), new Vector2(0, 255), new Vector2(860, 2), false);
+        return card;
+    }
+
     static void BuildLobby()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var half = new Vector2(0.5f, 0.5f);
+        var gameFont = font;
+        font = bodyFont; // le menu a sa propre typo (Open Sans + Orbitron), le jeu garde la police par défaut
 
         var cam = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         cam.tag = "MainCamera";
@@ -1118,65 +1409,113 @@ public static class GameSceneBuilder
 
         var root = MakeCanvas("Canvas", null, 0);
 
-        var screensRoot = new GameObject("Screens", typeof(RectTransform));
-        screensRoot.transform.SetParent(root.transform, false);
-        StretchFull((RectTransform)screensRoot.transform);
+        // ===== Fond animé : plan de la banque, lueurs, lasers de sécurité =====
+        var bg = MakeStretch(root.transform, "Fond");
+        StretchFull(MakeImage(bg, "Base", ColorVoid, half, Vector2.zero, Vector2.zero, false));
 
-        // ===== Écran principal =====
-        var main = new GameObject("Screen_main", typeof(RectTransform));
-        main.transform.SetParent(screensRoot.transform, false);
-        StretchFull((RectTransform)main.transform);
-        var mainTitle = MakeText(main.transform, "Title", "LE CASSE", 130, half, new Vector2(0, 250), new Vector2(1400, 220));
-        mainTitle.color = ColorAccent; mainTitle.fontStyle = FontStyle.Bold;
-        MakeLobbyButton(main.transform, "BoutonRejoindre", "Rejoindre partie", half, new Vector2(0, -60), new Vector2(600, 130), ColorAccent, LobbyButton.Kind.OpenScreen, "join");
-        MakeLobbyButton(main.transform, "BoutonCreer", "Créer partie", half, new Vector2(0, -220), new Vector2(600, 130), ColorAccent, LobbyButton.Kind.OpenScreen, "create");
-        MakeLobbyButton(main.transform, "BoutonOptions", "Options", half, new Vector2(0, -380), new Vector2(600, 130), ColorNeutral, LobbyButton.Kind.OpenScreen, "options");
+        var gridGo = new GameObject("Quadrillage", typeof(RectTransform), typeof(RawImage));
+        gridGo.transform.SetParent(bg, false);
+        StretchFull((RectTransform)gridGo.transform);
+        var grid = gridGo.GetComponent<RawImage>();
+        grid.texture = gridTexture; grid.raycastTarget = false;
+        grid.color = new Color(0.40f, 0.62f, 0.85f, 0.07f);
+        grid.uvRect = new Rect(0f, 0f, 1920f / 128f, 1080f / 128f); // une case de 128 px de référence
+        var gridFx = gridGo.AddComponent<LobbyFx>();
+        gridFx.mode = LobbyFx.Mode.ScrollUV; gridFx.amount = new Vector2(0.012f, 0.006f);
+
+        var glowGold = MakeImage(bg, "LueurOr", new Color(ColorAccent.r, ColorAccent.g, ColorAccent.b, 0.10f), new Vector2(0, 1), new Vector2(380, -260), new Vector2(1700, 1100), false);
+        glowGold.GetComponent<UnityEngine.UI.Image>().sprite = glowSprite;
+        var glowTeal = MakeImage(bg, "LueurBleue", new Color(ColorInfo.r, ColorInfo.g, ColorInfo.b, 0.16f), new Vector2(1, 0), new Vector2(-300, 200), new Vector2(1800, 1200), false);
+        glowTeal.GetComponent<UnityEngine.UI.Image>().sprite = glowSprite;
+
+        MakeLaser(bg, "Laser_H", true, 430f, 11f, 0f, 0.20f);
+        MakeLaser(bg, "Laser_V", false, 880f, 16f, 0.35f, 0.14f);
+
+        var vignette = MakeImage(bg, "Vignette", new Color(0f, 0f, 0f, 0.85f), half, Vector2.zero, Vector2.zero, false);
+        StretchFull(vignette);
+        vignette.GetComponent<UnityEngine.UI.Image>().sprite = vignetteSprite;
+
+        // Tout le contenu interactif reste dans la zone sûre (encoche, coins arrondis des téléphones).
+        var safe = MakeStretch(root.transform, "ZoneSure");
+        safe.gameObject.AddComponent<SafeAreaFitter>();
+
+        var screensRoot = MakeStretch(safe, "Screens").gameObject;
+
+        // ===== Écran principal : identité à gauche, actions à droite =====
+        var main = MakeStretch(screensRoot.transform, "Screen_main").gameObject;
+        var left = new Vector2(0f, 0.5f);
+        var right = new Vector2(1f, 0.5f);
+        const float margin = 140f;
+
+        MakeLabel(main.transform, "Accroche", "ESCAPE GAME COOPÉRATIF  ·  2 JOUEURS", bodyBoldFont, 28, ColorInfoLight, TextAnchor.MiddleLeft, left, new Vector2(margin + 500, 255), new Vector2(1000, 50));
+        var mainTitle = MakeLabel(main.transform, "Title", "LE CASSE", displayFont, 130, ColorAccent, TextAnchor.MiddleLeft, left, new Vector2(margin + 500, 160), new Vector2(1000, 170));
+        var titleShadow = mainTitle.gameObject.AddComponent<Shadow>();
+        titleShadow.effectColor = new Color(0f, 0f, 0f, 0.7f); titleShadow.effectDistance = new Vector2(0f, -8f);
+        MakeImage(main.transform, "TraitOr", ColorAccent, left, new Vector2(margin + 140, 62), new Vector2(280, 8), false);
+        MakeLabel(main.transform, "Slogan", "Un infiltré. Un support. Une seule chance.", bodyFont, 38, ColorTextPrimary, TextAnchor.MiddleLeft, left, new Vector2(margin + 500, 0), new Vector2(1000, 60));
+        MakeRoleCard(main.transform, "Role_Infiltre", "INFILTRÉ", "Dans la banque : il fouille, crochète et résout les énigmes.", ColorAccent, left, new Vector2(margin + 215, -190));
+        MakeRoleCard(main.transform, "Role_Support", "SUPPORT", "Dans la camionnette : il guide avec les caméras et les plans.", ColorInfoLight, left, new Vector2(margin + 215 + 460, -190));
+
+        MakeMenuButton(main.transform, "BoutonRejoindre", "REJOINDRE", "Entre le code de ton partenaire", right, new Vector2(-120 - 320, 100), new Vector2(640, 170), false, LobbyButton.Kind.OpenScreen, "join");
+        MakeMenuButton(main.transform, "BoutonCreer", "CRÉER", "Génère un code à lui partager", right, new Vector2(-120 - 320, -100), new Vector2(640, 170), true, LobbyButton.Kind.OpenScreen, "create");
+        var optionsButton = MakeLobbyButton(main.transform, "BoutonOptions", "OPTIONS", new Vector2(1, 1), new Vector2(-60 - 130, -50 - 45), new Vector2(260, 90), ColorNeutral, LobbyButton.Kind.OpenScreen, "options");
+        RestyleLabel(optionsButton, displayFont, 26);
 
         // ===== Écran Rejoindre =====
-        var join = new GameObject("Screen_join", typeof(RectTransform));
-        join.transform.SetParent(screensRoot.transform, false);
-        StretchFull((RectTransform)join.transform);
-        MakeBackButton(join.transform);
-        var joinTitle = MakeText(join.transform, "Title", "REJOINDRE UNE PARTIE", 70, half, new Vector2(0, 320), new Vector2(1400, 140));
-        joinTitle.color = ColorAccent; joinTitle.fontStyle = FontStyle.Bold;
-        var joinName = MakeInput(join.transform, "NomJoueur", "Nom du joueur", half, new Vector2(0, 120), new Vector2(700, 110), 20);
-        var joinCode = MakeInput(join.transform, "CodeSalle", "Code de la salle", half, new Vector2(0, -20), new Vector2(700, 110), 5);
-        MakeLobbyButton(join.transform, "BoutonConfirmerRejoindre", "Rejoindre", half, new Vector2(0, -170), new Vector2(500, 130), ColorAccent, LobbyButton.Kind.ConfirmJoin, "");
-        var joinStatus = MakeText(join.transform, "Statut", "", 36, half, new Vector2(0, -330), new Vector2(1400, 100));
+        var joinCard = MakeModalScreen(screensRoot.transform, "join", "REJOINDRE", out var join);
+        MakeFieldLabel(joinCard, "NOM DU JOUEUR", 195f);
+        var joinName = MakeInput(joinCard, "NomJoueur", "Ton pseudo", half, new Vector2(0, 125), new Vector2(820, 100), 20);
+        joinName.image.color = ColorFieldDark;
+        AddStroke((RectTransform)joinName.transform, ColorStroke);
+        MakeFieldLabel(joinCard, "CODE DE LA SALLE", 40f);
+        var joinCode = MakeInput(joinCard, "CodeSalle", "5 caractères", half, new Vector2(0, -40), new Vector2(820, 120), 5);
+        joinCode.characterValidation = InputField.CharacterValidation.Alphanumeric;
+        joinCode.textComponent.font = displayFont; joinCode.textComponent.fontSize = 60;
+        joinCode.textComponent.alignment = TextAnchor.MiddleCenter; joinCode.textComponent.color = ColorAccent;
+        ((Text)joinCode.placeholder).alignment = TextAnchor.MiddleCenter;
+        joinCode.image.color = ColorFieldDark;
+        AddStroke((RectTransform)joinCode.transform, new Color(ColorAccent.r, ColorAccent.g, ColorAccent.b, 0.5f));
+        var joinConfirm = MakeLobbyButton(joinCard, "BoutonConfirmerRejoindre", "REJOINDRE LA SALLE", half, new Vector2(0, -195), new Vector2(820, 130), ColorAccent, LobbyButton.Kind.ConfirmJoin, "");
+        RestyleLabel(joinConfirm, displayFont, 38);
+        var joinStatus = MakeLabel(joinCard, "Statut", "", bodyBoldFont, 30, ColorInfoLight, TextAnchor.MiddleCenter, half, new Vector2(0, -310), new Vector2(900, 60));
 
         // ===== Écran Créer =====
-        var create = new GameObject("Screen_create", typeof(RectTransform));
-        create.transform.SetParent(screensRoot.transform, false);
-        StretchFull((RectTransform)create.transform);
-        MakeBackButton(create.transform);
-        var createTitle = MakeText(create.transform, "Title", "CRÉER UNE PARTIE", 70, half, new Vector2(0, 320), new Vector2(1400, 140));
-        createTitle.color = ColorAccent; createTitle.fontStyle = FontStyle.Bold;
-        var codeLabel = MakeText(create.transform, "CodeLabel", "Code de la salle :", 34, half, new Vector2(0, 190), new Vector2(700, 60));
-        codeLabel.color = ColorTextSecondary;
-        var codeText = MakeText(create.transform, "Code", "-----", 90, half, new Vector2(0, 90), new Vector2(700, 140));
-        codeText.color = ColorAccent; codeText.fontStyle = FontStyle.Bold;
-        MakeLobbyButton(create.transform, "BoutonRegenerer", "Regénérer le code", half, new Vector2(0, 0), new Vector2(500, 90), ColorNeutral, LobbyButton.Kind.RegenerateCode, "");
-        var createName = MakeInput(create.transform, "NomJoueur", "Nom du joueur", half, new Vector2(0, -110), new Vector2(700, 110), 20);
-        MakeLobbyButton(create.transform, "BoutonConfirmerCreer", "Créer la salle", half, new Vector2(0, -250), new Vector2(500, 130), ColorAccent, LobbyButton.Kind.ConfirmCreate, "");
-        var createStatus = MakeText(create.transform, "Statut", "", 36, half, new Vector2(0, -380), new Vector2(1400, 100));
+        var createCard = MakeModalScreen(screensRoot.transform, "create", "CRÉER UNE PARTIE", out var create);
+        MakeFieldLabel(createCard, "CODE À PARTAGER", 195f);
+        var codeBox = MakeCard(createCard, "CadreCode", half, new Vector2(-120, 115), new Vector2(580, 130), new Color(0f, 0f, 0f, 0.35f), new Color(ColorAccent.r, ColorAccent.g, ColorAccent.b, 0.6f), false);
+        var codeText = MakeLabel(codeBox, "Code", "-----", displayFont, 80, ColorAccent, TextAnchor.MiddleCenter, half, Vector2.zero, new Vector2(560, 120));
+        var regen = MakeLobbyButton(createCard, "BoutonRegenerer", "NOUVEAU\nCODE", half, new Vector2(300, 115), new Vector2(220, 130), ColorNeutral, LobbyButton.Kind.RegenerateCode, "");
+        RestyleLabel(regen, displayFont, 24).lineSpacing = 1.1f;
+        MakeFieldLabel(createCard, "NOM DU JOUEUR", 20f);
+        var createName = MakeInput(createCard, "NomJoueur", "Ton pseudo", half, new Vector2(0, -50), new Vector2(820, 100), 20);
+        createName.image.color = ColorFieldDark;
+        AddStroke((RectTransform)createName.transform, ColorStroke);
+        var createConfirm = MakeLobbyButton(createCard, "BoutonConfirmerCreer", "CRÉER LA SALLE", half, new Vector2(0, -195), new Vector2(820, 130), ColorAccent, LobbyButton.Kind.ConfirmCreate, "");
+        RestyleLabel(createConfirm, displayFont, 38);
+        var createStatus = MakeLabel(createCard, "Statut", "", bodyBoldFont, 30, ColorInfoLight, TextAnchor.MiddleCenter, half, new Vector2(0, -310), new Vector2(900, 60));
 
         // ===== Écran Options =====
-        var options = new GameObject("Screen_options", typeof(RectTransform));
-        options.transform.SetParent(screensRoot.transform, false);
-        StretchFull((RectTransform)options.transform);
-        MakeBackButton(options.transform);
-        var optionsTitle = MakeText(options.transform, "Title", "OPTIONS", 70, half, new Vector2(0, 320), new Vector2(1400, 140));
-        optionsTitle.color = ColorAccent; optionsTitle.fontStyle = FontStyle.Bold;
-        var musicLabel = MakeText(options.transform, "MusicLabel", "Musique", 40, half, new Vector2(-500, 150), new Vector2(400, 60));
-        musicLabel.color = ColorTextSecondary; musicLabel.alignment = TextAnchor.MiddleLeft;
-        MakeSlider(options.transform, "MusicSlider", half, new Vector2(150, 150), new Vector2(700, 60), VolumeSlider.Target.Music);
-        var sfxLabel = MakeText(options.transform, "SfxLabel", "Effets sonores", 40, half, new Vector2(-500, 30), new Vector2(400, 60));
-        sfxLabel.color = ColorTextSecondary; sfxLabel.alignment = TextAnchor.MiddleLeft;
-        MakeSlider(options.transform, "SfxSlider", half, new Vector2(150, 30), new Vector2(700, 60), VolumeSlider.Target.Sfx);
-        var muteLabel = MakeText(options.transform, "MuteLabel", "Muet", 40, half, new Vector2(-500, -90), new Vector2(400, 60));
-        muteLabel.color = ColorTextSecondary; muteLabel.alignment = TextAnchor.MiddleLeft;
-        MakeToggle(options.transform, "MuteToggle", half, new Vector2(150, -90));
-        MakeLobbyButton(options.transform, "BoutonTestLocal", "Mode test local (sans réseau)", half, new Vector2(0, -320), new Vector2(700, 100), ColorNeutral, LobbyButton.Kind.PlayLocal, "");
+        var optionsCard = MakeModalScreen(screensRoot.transform, "options", "OPTIONS", out var options);
+        MakeLabel(optionsCard, "MusicLabel", "Musique", bodyBoldFont, 34, ColorTextPrimary, TextAnchor.MiddleLeft, half, new Vector2(-250, 170), new Vector2(320, 60));
+        MakeOptionSlider(optionsCard, "MusicSlider", new Vector2(160, 170), VolumeSlider.Target.Music);
+        MakeLabel(optionsCard, "SfxLabel", "Effets sonores", bodyBoldFont, 34, ColorTextPrimary, TextAnchor.MiddleLeft, half, new Vector2(-250, 60), new Vector2(320, 60));
+        MakeOptionSlider(optionsCard, "SfxSlider", new Vector2(160, 60), VolumeSlider.Target.Sfx);
+        MakeLabel(optionsCard, "MuteLabel", "Couper le son", bodyBoldFont, 34, ColorTextPrimary, TextAnchor.MiddleLeft, half, new Vector2(-250, -50), new Vector2(320, 60));
+        var mute = MakeToggle(optionsCard, "MuteToggle", half, new Vector2(-50, -50));
+        mute.targetGraphic.color = ColorFieldDark;
+        AddStroke((RectTransform)mute.targetGraphic.transform, ColorStroke);
+        MakeImage(optionsCard, "Separateur", ColorStroke, half, new Vector2(0, -140), new Vector2(860, 2), false);
+        MakeFieldLabel(optionsCard, "DÉVELOPPEMENT", -185f);
+        var localButton = MakeLobbyButton(optionsCard, "BoutonTestLocal", "Mode test local (sans réseau)", half, new Vector2(0, -270), new Vector2(820, 100), ColorNeutral, LobbyButton.Kind.PlayLocal, "");
+        RestyleLabel(localButton, bodyBoldFont, 32);
+
+        // ===== Voyant de connexion (visible sur tous les écrans) =====
+        var pill = MakeCard(safe, "StatutConnexion", Vector2.zero, new Vector2(60 + 190, 50 + 32), new Vector2(380, 64), new Color(0f, 0f, 0f, 0.5f), ColorStroke, false);
+        var dot = MakeImage(pill, "Voyant", ColorInfoLight, new Vector2(0, 0.5f), new Vector2(36, 0), new Vector2(16, 16), false);
+        dot.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        var dotFx = dot.gameObject.AddComponent<LobbyFx>();
+        dotFx.mode = LobbyFx.Mode.Pulse; dotFx.amount = new Vector2(0.3f, 1f); dotFx.period = 1.6f;
+        var connectionStatus = MakeLabel(pill, "Texte", "Connexion...", bodyFont, 26, ColorTextSecondary, TextAnchor.MiddleLeft, new Vector2(0, 0.5f), new Vector2(64 + 150, 0), new Vector2(300, 50));
 
         // Un seul écran actif par défaut (LobbyScreens.Start() referait de toute façon ce tri au runtime,
         // mais autant que la scène sauvegardée soit déjà cohérente en édition).
@@ -1190,6 +1529,7 @@ public static class GameSceneBuilder
         var lobby = lobbyGo.AddComponent<LobbyManager>();
         lobby.joinNameInput = joinName; lobby.joinCodeInput = joinCode; lobby.joinStatusText = joinStatus;
         lobby.createNameInput = createName; lobby.createdCodeText = codeText; lobby.createStatusText = createStatus;
+        lobby.connectionStatusText = connectionStatus;
 
         var screens = screensRoot.AddComponent<LobbyScreens>();
         screens.screens = new[]
@@ -1201,6 +1541,7 @@ public static class GameSceneBuilder
         };
 
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Lobby.unity");
+        font = gameFont;
     }
 
     static void BuildGame()
@@ -1256,12 +1597,7 @@ public static class GameSceneBuilder
         var xhair = rigA.AddComponent<CrosshairInteractor>();
 
         var hudA = MakeCanvas("HUD_Infiltre", rigA.transform, 10);
-        var joyBg = MakeImage(hudA.transform, "Joystick", new Color(1, 1, 1, 0.12f), new Vector2(0, 0), new Vector2(300, 300), new Vector2(360, 360), true);
-        joyBg.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
-        var joyHandle = MakeImage(joyBg, "Handle", new Color(ColorAccent.r, ColorAccent.g, ColorAccent.b, 0.85f), half, Vector2.zero, new Vector2(140, 140), false);
-        joyHandle.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
-        var joy = joyBg.gameObject.AddComponent<VirtualJoystick>();
-        SetRef(joy, "background", joyBg); SetRef(joy, "handle", joyHandle);
+        var joy = MakeJoystick(hudA.transform);
         var reticule = MakeImage(hudA.transform, "Reticule", ColorAccent, half, Vector2.zero, new Vector2(12, 12), false);
         reticule.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
         var interactBtn = MakeButton(hudA.transform, "BoutonInteragir", "Interagir", new Vector2(1, 0), new Vector2(-260, 260), new Vector2(340, 150), ColorAccent, PuzzleButton.Kind.Close, 0);
