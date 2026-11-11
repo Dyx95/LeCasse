@@ -1,7 +1,6 @@
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -31,6 +30,8 @@ public class LobbyManager : MonoBehaviourPunCallbacks
     public string gameScene = "Game";
     [Tooltip("Région fixe : évite que deux joueurs tombent sur des régions différentes et ne se voient pas.")]
     public string fixedRegion = "eu";
+    [Tooltip("Police du bouton « Passer » de la vidéo d'intro.")]
+    public Font introFont;
 
     const string RoomPrefix = "LeCasse_";
     const string NameKey = "Options.PlayerName";
@@ -55,7 +56,9 @@ public class LobbyManager : MonoBehaviourPunCallbacks
             return;
         }
 
-        PhotonNetwork.AutomaticallySyncScene = true;
+        // Chaque joueur charge la scène Game lui-même derrière la vidéo d'intro (IntroLoader) :
+        // la synchro de scène de Photon activerait la scène sans attendre la fin de la vidéo.
+        PhotonNetwork.AutomaticallySyncScene = false;
         PhotonNetwork.GameVersion = "1";
 
         if (PhotonNetwork.InRoom)
@@ -82,7 +85,7 @@ public class LobbyManager : MonoBehaviourPunCallbacks
         if (createdCodeText != null) createdCodeText.text = new string(chars);
     }
 
-    public void PlayLocal() => SceneManager.LoadScene(gameScene);
+    public void PlayLocal() => IntroLoader.Play(gameScene, introFont);
 
     public void ConfirmJoin()
     {
@@ -159,11 +162,9 @@ public class LobbyManager : MonoBehaviourPunCallbacks
         SetJoinStatus(msg);
         SetCreateStatus(PhotonNetwork.IsMasterClient && !full ? "Salle créée. " + msg : msg);
 
-        if (full && PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom.IsOpen)
-        {
-            PhotonNetwork.CurrentRoom.IsOpen = false; // plus personne ne peut entrer
-            PhotonNetwork.LoadLevel(gameScene);
-        }
+        if (!full) return;
+        if (PhotonNetwork.IsMasterClient) PhotonNetwork.CurrentRoom.IsOpen = false; // plus personne ne peut entrer
+        IntroLoader.Play(gameScene, introFont); // chez les deux joueurs, chacun de son côté
     }
 
     public override void OnPlayerLeftRoom(Player otherPlayer)

@@ -1,0 +1,2514 @@
+{
+ "materiaux": [
+  {
+   "nom": "Mat_Alu_Anodise",
+   "couleur": [
+    0.5545,
+    0.5629,
+    0.5792
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Alu_Fenetre",
+   "couleur": [
+    0.5713,
+    0.5793,
+    0.5873
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Asphalte",
+   "couleur": [
+    0.3174,
+    0.3174,
+    0.3341
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Beton_Brut",
+   "couleur": [
+    0.6724,
+    0.6724,
+    0.6656
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Billets",
+   "couleur": [
+    0.7471,
+    0.7881,
+    0.7158
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Bois_Hetre",
+   "couleur": [
+    0.8081,
+    0.6988,
+    0.5694
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Bois_Merisier",
+   "couleur": [
+    0.6442,
+    0.4581,
+    0.3296
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Bois_Porte",
+   "couleur": [
+    0.7665,
+    0.6584,
+    0.5342
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Boiserie_Blanche",
+   "couleur": [
+    0.9234,
+    0.9189,
+    0.905
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Bonbonne_Eau",
+   "couleur": [
+    0.558,
+    0.7342,
+    0.8911
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Bordure_Beton",
+   "couleur": [
+    0.7763,
+    0.7707,
+    0.7593
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Cabine_Stratifie",
+   "couleur": [
+    0.7247,
+    0.6753,
+    0.609
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Cable_Gris",
+   "couleur": [
+    0.5146,
+    0.5146,
+    0.5146
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Caoutchouc",
+   "couleur": [
+    0.145,
+    0.145,
+    0.145
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Carton",
+   "couleur": [
+    0.7488,
+    0.6489,
+    0.514
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Ceramique_Blanche",
+   "couleur": [
+    0.9228,
+    0.9228,
+    0.9139
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Chrome",
+   "couleur": [
+    0.908,
+    0.908,
+    0.908
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Classeur_Bleu",
+   "couleur": [
+    0.2359,
+    0.364,
+    0.6369
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Classeur_Rouge",
+   "couleur": [
+    0.6717,
+    0.2101,
+    0.2101
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Classeur_Vert",
+   "couleur": [
+    0.2359,
+    0.5414,
+    0.3333
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Coffre_Fort",
+   "couleur": [
+    0.3668,
+    0.4327,
+    0.3948
+   ],
+   "metallique": 0.5,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Corniche_Platre",
+   "couleur": [
+    0.9444,
+    0.9399,
+    0.9307
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Corniere_Alu",
+   "couleur": [
+    0.8863,
+    0.8863,
+    0.8816
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Cuir_Noir",
+   "couleur": [
+    0.1821,
+    0.1821,
+    0.1453
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DAB_Facade",
+   "couleur": [
+    0.4079,
+    0.5177,
+    0.6767
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Alu_Gris",
+   "couleur": [
+    0.5711,
+    0.5792,
+    0.5949
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Asphalte",
+   "couleur": [
+    0.2927,
+    0.2927,
+    0.3028
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Asphalte_Parking",
+   "couleur": [
+    0.2927,
+    0.2927,
+    0.3028
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Banne_Boulangerie",
+   "couleur": [
+    0.821,
+    0.7355,
+    0.69
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_DX_Banne_Boutique",
+   "couleur": [
+    0.7319,
+    0.716,
+    0.69
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_DX_Banne_Brasserie",
+   "couleur": [
+    0.7927,
+    0.6924,
+    0.6724
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_DX_Banne_Cafe",
+   "couleur": [
+    0.7222,
+    0.7481,
+    0.7071
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_DX_Banne_Pharmacie",
+   "couleur": [
+    0.7157,
+    0.8157,
+    0.7236
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_DX_Banne_Tabac",
+   "couleur": [
+    0.848,
+    0.6924,
+    0.6724
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_DX_Bardage_Ouest_01",
+   "couleur": [
+    0.8657,
+    0.8558,
+    0.8355
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Beton_Clair",
+   "couleur": [
+    0.9089,
+    0.9012,
+    0.8778
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Beton_Facade_Est_01",
+   "couleur": [
+    0.8419,
+    0.8427,
+    0.7971
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Blanc_Panneau",
+   "couleur": [
+    0.9143,
+    0.9143,
+    0.9053
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Bleu_Plaque",
+   "couleur": [
+    0.2379,
+    0.3668,
+    0.6269
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Bois_Banc",
+   "couleur": [
+    0.6357,
+    0.5442,
+    0.4377
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Bordure_Granit",
+   "couleur": [
+    0.7475,
+    0.7417,
+    0.7299
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Brique_Est_02",
+   "couleur": [
+    0.7685,
+    0.5783,
+    0.4874
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Brique_Nord_03",
+   "couleur": [
+    0.7523,
+    0.5653,
+    0.479
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Brique_Sud_04",
+   "couleur": [
+    0.6998,
+    0.5299,
+    0.4592
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Cable",
+   "couleur": [
+    0.1436,
+    0.1436,
+    0.1436
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Caniveau",
+   "couleur": [
+    0.6292,
+    0.6231,
+    0.6091
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Climatiseur",
+   "couleur": [
+    0.8964,
+    0.8964,
+    0.8871
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Est_03",
+   "couleur": [
+    0.765,
+    0.7371,
+    0.6781
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Nord_00",
+   "couleur": [
+    0.8273,
+    0.8373,
+    0.787
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Nord_02",
+   "couleur": [
+    0.7807,
+    0.7651,
+    0.692
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Nord_04",
+   "couleur": [
+    0.7872,
+    0.7539,
+    0.6758
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Ouest_03",
+   "couleur": [
+    0.7793,
+    0.7267,
+    0.6719
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Sud_03",
+   "couleur": [
+    0.806,
+    0.7404,
+    0.7208
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Crepi_Sud_05",
+   "couleur": [
+    0.8474,
+    0.8324,
+    0.7927
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Agence",
+   "couleur": [
+    0.3361,
+    0.467,
+    0.6769
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Boulangerie",
+   "couleur": [
+    0.6769,
+    0.4446,
+    0.3361
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Boutique",
+   "couleur": [
+    0.4081,
+    0.3669,
+    0.3361
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Brasserie",
+   "couleur": [
+    0.6041,
+    0.238,
+    0.238
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Cafe",
+   "couleur": [
+    0.3669,
+    0.4882,
+    0.4081
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Hall_bureaux",
+   "couleur": [
+    0.467,
+    0.4882,
+    0.5179
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Laverie",
+   "couleur": [
+    0.3361,
+    0.6041,
+    0.7407
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Pharmacie",
+   "couleur": [
+    0.3361,
+    0.6769,
+    0.467
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Superette",
+   "couleur": [
+    0.8505,
+    0.6418,
+    0.238
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Devanture_Tabac",
+   "couleur": [
+    0.7407,
+    0.238,
+    0.238
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Ecorce_Platane",
+   "couleur": [
+    0.6628,
+    0.6484,
+    0.5942
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Facade_Lointaine_01",
+   "couleur": [
+    0.7459,
+    0.7556,
+    0.7652
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Facade_Lointaine_02",
+   "couleur": [
+    0.7157,
+    0.7052,
+    0.6891
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Facade_Lointaine_03",
+   "couleur": [
+    0.6781,
+    0.6002,
+    0.545
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Facade_Lointaine_04",
+   "couleur": [
+    0.7652,
+    0.736,
+    0.6837
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Facade_Lointaine_05",
+   "couleur": [
+    0.7459,
+    0.7556,
+    0.7652
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Fer_Forge",
+   "couleur": [
+    0.2122,
+    0.2122,
+    0.2122
+   ],
+   "metallique": 0.6,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Feu_Arriere",
+   "couleur": [
+    0.7633,
+    0.1434,
+    0.1434
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Feu_Eteint",
+   "couleur": [
+    0.2356,
+    0.2356,
+    0.2356
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Feuillage",
+   "couleur": [
+    0.4527,
+    0.5543,
+    0.2513
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.6
+  },
+  {
+   "nom": "Mat_DX_Feuillage_Automne",
+   "couleur": [
+    0.6227,
+    0.5543,
+    0.2689
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.6
+  },
+  {
+   "nom": "Mat_DX_Fonte",
+   "couleur": [
+    0.2122,
+    0.2122,
+    0.2122
+   ],
+   "metallique": 0.6,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Fonte_Voirie",
+   "couleur": [
+    0.3022,
+    0.3022,
+    0.3022
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Haie",
+   "couleur": [
+    0.3071,
+    0.4804,
+    0.2323
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.6
+  },
+  {
+   "nom": "Mat_DX_Inox",
+   "couleur": [
+    0.8226,
+    0.8226,
+    0.8226
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Jaune_Poste",
+   "couleur": [
+    0.9219,
+    0.8248,
+    0.238
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Menuiserie_Blanche",
+   "couleur": [
+    0.9056,
+    0.9056,
+    0.8964
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Menuiserie_Bois",
+   "couleur": [
+    0.5414,
+    0.4552,
+    0.3676
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Metal_Noir",
+   "couleur": [
+    0.2122,
+    0.2122,
+    0.2122
+   ],
+   "metallique": 0.6,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Mobilier_Boutique",
+   "couleur": [
+    0.7122,
+    0.6792,
+    0.6441
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Mobilier_Gris",
+   "couleur": [
+    0.4884,
+    0.4985,
+    0.5084
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Mobilier_Vert",
+   "couleur": [
+    0.2612,
+    0.4208,
+    0.3362
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Mur_Rideau_Nord_05",
+   "couleur": [
+    0.5828,
+    0.6121,
+    0.6405
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Mur_Rideau_Sud_06",
+   "couleur": [
+    0.5828,
+    0.6121,
+    0.6405
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Muret_Beton",
+   "couleur": [
+    0.8461,
+    0.8381,
+    0.8138
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Peinture_Route",
+   "couleur": [
+    0.6656,
+    0.6656,
+    0.6596
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pelouse",
+   "couleur": [
+    0.3738,
+    0.519,
+    0.2513
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.6
+  },
+  {
+   "nom": "Mat_DX_Phare",
+   "couleur": [
+    0.9139,
+    0.9139,
+    0.9049
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pierre_Moulure",
+   "couleur": [
+    1.0,
+    1.0,
+    0.9545
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pierre_Taille_Nord_01",
+   "couleur": [
+    1.0,
+    0.9885,
+    0.8744
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pierre_Taille_Ouest_02",
+   "couleur": [
+    1.0,
+    0.9617,
+    0.8535
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pierre_Taille_Sud_01",
+   "couleur": [
+    1.0,
+    0.9918,
+    0.8454
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pierre_Taille_Sud_02",
+   "couleur": [
+    0.987,
+    0.9607,
+    0.852
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Plastique_Noir",
+   "couleur": [
+    0.18,
+    0.18,
+    0.18
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Pneu",
+   "couleur": [
+    0.145,
+    0.145,
+    0.145
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Porte_Bois",
+   "couleur": [
+    0.4831,
+    0.38,
+    0.2797
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Rideau",
+   "couleur": [
+    0.8973,
+    0.8682,
+    0.7948
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Rouge_Panneau",
+   "couleur": [
+    0.7701,
+    0.1818,
+    0.1818
+   ],
+   "metallique": 0.4,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Toiture_Terrasse",
+   "couleur": [
+    0.5957,
+    0.5874,
+    0.5703
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Toiture_Zinc",
+   "couleur": [
+    0.6996,
+    0.7181,
+    0.7301
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Trottoir",
+   "couleur": [
+    0.7239,
+    0.7177,
+    0.705
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Vitrage_Lointain",
+   "couleur": [
+    0.2287,
+    0.2563,
+    0.2809
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Vitrage_Sombre",
+   "couleur": [
+    0.2287,
+    0.2563,
+    0.2809
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Vitrine",
+   "couleur": [
+    0.2287,
+    0.2563,
+    0.2809
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Volet_Roulant",
+   "couleur": [
+    0.8918,
+    0.8871,
+    0.8682
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_DX_Zinc",
+   "couleur": [
+    0.6996,
+    0.7181,
+    0.7301
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Ecran_Eteint",
+   "couleur": [
+    0.0936,
+    0.0936,
+    0.1053
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Facade",
+   "couleur": [
+    0.851,
+    0.8249,
+    0.7752
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Faience_Murale",
+   "couleur": [
+    0.9231,
+    0.9275,
+    0.9184
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Feuillage",
+   "couleur": [
+    0.2799,
+    0.5094,
+    0.2304
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.5
+  },
+  {
+   "nom": "Mat_Granit_Comptoir",
+   "couleur": [
+    0.4519,
+    0.4404,
+    0.4507
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Huisserie",
+   "couleur": [
+    0.8866,
+    0.8818,
+    0.8672
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Inox",
+   "couleur": [
+    0.8376,
+    0.8376,
+    0.8425
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Inox_Brosse",
+   "couleur": [
+    0.8124,
+    0.8124,
+    0.8176
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Laiton",
+   "couleur": [
+    0.862,
+    0.7584,
+    0.5098
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Liege",
+   "couleur": [
+    0.7787,
+    0.6845,
+    0.5519
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Logo_Banque",
+   "couleur": [
+    0.2356,
+    0.4628,
+    0.671
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Miroir",
+   "couleur": [
+    0.9168,
+    0.9168,
+    0.9168
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Nez_Marche_Alu",
+   "couleur": [
+    0.7306,
+    0.7306,
+    0.7306
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Bonnet_Conducteur",
+   "couleur": [
+    0.2185,
+    0.2185,
+    0.2323
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Casquette_Carreaux",
+   "couleur": [
+    0.6001,
+    0.6518,
+    0.6179
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.9
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Ceinture",
+   "couleur": [
+    0.3425,
+    0.2663,
+    0.1857
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Conducteur",
+   "couleur": [
+    0.3425,
+    0.3072,
+    0.2876
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Gants",
+   "couleur": [
+    0.1483,
+    0.1483,
+    0.1483
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Infiltre",
+   "couleur": [
+    0.6068,
+    0.497,
+    0.4023
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Loup",
+   "couleur": [
+    0.1093,
+    0.1093,
+    0.1202
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Metal",
+   "couleur": [
+    0.7537,
+    0.7537,
+    0.7537
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chaussure_Rouge",
+   "couleur": [
+    0.7537,
+    0.1857,
+    0.1857
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chemise_Conducteur",
+   "couleur": [
+    0.2903,
+    0.3101,
+    0.3456
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Chemise_Infiltre",
+   "couleur": [
+    0.7407,
+    0.8238,
+    0.8768
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Foulard_Conducteur",
+   "couleur": [
+    0.2452,
+    0.2452,
+    0.2452
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Foulard_Infiltre",
+   "couleur": [
+    0.3099,
+    0.6435,
+    0.6586
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Gilet_Conducteur",
+   "couleur": [
+    0.2903,
+    0.3101,
+    0.3456
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Gilet_Infiltre",
+   "couleur": [
+    0.4323,
+    0.4059,
+    0.3772
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Pantalon_Conducteur",
+   "couleur": [
+    0.3772,
+    0.4193,
+    0.5014
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Pantalon_Infiltre",
+   "couleur": [
+    0.4059,
+    0.3456,
+    0.31
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_PERSO_Sac_Toile",
+   "couleur": [
+    0.9259,
+    0.8869,
+    0.7595
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Papier",
+   "couleur": [
+    0.94,
+    0.9355,
+    0.9171
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Bureau",
+   "couleur": [
+    0.887,
+    0.8917,
+    0.887
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Couloir",
+   "couleur": [
+    0.8773,
+    0.8724,
+    0.8424
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Directeur",
+   "couleur": [
+    0.7425,
+    0.772,
+    0.7115
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Escalier",
+   "couleur": [
+    0.8576,
+    0.8576,
+    0.8424
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Hall",
+   "couleur": [
+    0.9058,
+    0.8773,
+    0.8055
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Metal_Anthracite",
+   "couleur": [
+    0.3669,
+    0.3812,
+    0.3949
+   ],
+   "metallique": 0.3,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Metal_Blanc",
+   "couleur": [
+    0.8989,
+    0.8989,
+    0.8895
+   ],
+   "metallique": 0.15,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Metal_Gris",
+   "couleur": [
+    0.741,
+    0.7529,
+    0.7588
+   ],
+   "metallique": 0.25,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Mur",
+   "couleur": [
+    0.9058,
+    0.8917,
+    0.8576
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Pause",
+   "couleur": [
+    0.9151,
+    0.887,
+    0.7604
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Peinture_Technique",
+   "couleur": [
+    0.7834,
+    0.789,
+    0.7834
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Pelouse",
+   "couleur": [
+    0.3717,
+    0.5243,
+    0.2646
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plafond_Dalles",
+   "couleur": [
+    0.9273,
+    0.9273,
+    0.9181
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plafond_Platre",
+   "couleur": [
+    0.9356,
+    0.9356,
+    0.9265
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plastique_Beige",
+   "couleur": [
+    0.8289,
+    0.8081,
+    0.7528
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plastique_Blanc",
+   "couleur": [
+    0.8915,
+    0.8915,
+    0.8822
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plastique_Gris",
+   "couleur": [
+    0.5992,
+    0.6069,
+    0.6145
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plastique_Noir",
+   "couleur": [
+    0.18,
+    0.18,
+    0.18
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plastique_Rouge",
+   "couleur": [
+    0.7635,
+    0.1799,
+    0.1799
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plinthe_Bois",
+   "couleur": [
+    0.6956,
+    0.5819,
+    0.4577
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plinthe_Carrelage",
+   "couleur": [
+    0.8509,
+    0.8508,
+    0.8407
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plinthe_Granit",
+   "couleur": [
+    0.6777,
+    0.6645,
+    0.6508
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Plinthe_PVC",
+   "couleur": [
+    0.5588,
+    0.5588,
+    0.5588
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Pot_Terre_Cuite",
+   "couleur": [
+    0.7396,
+    0.5358,
+    0.4074
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Rampe_Metal",
+   "couleur": [
+    0.4445,
+    0.5454,
+    0.656
+   ],
+   "metallique": 0.5,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Acier_Chambre_Forte",
+   "couleur": [
+    0.563,
+    0.588,
+    0.596
+   ],
+   "metallique": 0.7,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Acier_Coffres",
+   "couleur": [
+    0.7697,
+    0.7752,
+    0.7806
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Acier_Galva",
+   "couleur": [
+    0.7596,
+    0.7596,
+    0.7596
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Acier_Peint",
+   "couleur": [
+    0.4707,
+    0.4873,
+    0.4853
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Acier_Rouille",
+   "couleur": [
+    0.6057,
+    0.5488,
+    0.5213
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Beton_Brut",
+   "couleur": [
+    0.7939,
+    0.7942,
+    0.7838
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Beton_Poutre",
+   "couleur": [
+    0.8949,
+    0.8949,
+    0.8755
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Billets",
+   "couleur": [
+    0.7471,
+    0.7881,
+    0.7158
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Bois_Vieilli",
+   "couleur": [
+    0.644,
+    0.5496,
+    0.4399
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Caoutchouc",
+   "couleur": [
+    0.145,
+    0.145,
+    0.145
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Carton",
+   "couleur": [
+    0.7488,
+    0.6489,
+    0.514
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Chrome",
+   "couleur": [
+    0.908,
+    0.908,
+    0.908
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Cuivre",
+   "couleur": [
+    0.8378,
+    0.6462,
+    0.5372
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Ecran_Eteint",
+   "couleur": [
+    0.0936,
+    0.0936,
+    0.1053
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Huisserie_Metal",
+   "couleur": [
+    0.6755,
+    0.6786,
+    0.6899
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Inox",
+   "couleur": [
+    0.8226,
+    0.8226,
+    0.8226
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Laiton",
+   "couleur": [
+    0.862,
+    0.7584,
+    0.5098
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Metal_Blanc",
+   "couleur": [
+    0.8805,
+    0.8786,
+    0.8682
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Metal_Gris",
+   "couleur": [
+    0.6755,
+    0.6851,
+    0.6899
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Metal_Rouge",
+   "couleur": [
+    0.7368,
+    0.2233,
+    0.1858
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Metal_Vert",
+   "couleur": [
+    0.3854,
+    0.5572,
+    0.4147
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Mur_Beton_Humide",
+   "couleur": [
+    0.8082,
+    0.8089,
+    0.789
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Mur_Chambre_Forte",
+   "couleur": [
+    0.8762,
+    0.8818,
+    0.8778
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Mur_Parpaing",
+   "couleur": [
+    0.7776,
+    0.7693,
+    0.7312
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Mur_Peint_Bureau",
+   "couleur": [
+    0.8879,
+    0.8927,
+    0.8879
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Mur_Peint_Couloir",
+   "couleur": [
+    0.8715,
+    0.8619,
+    0.8213
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Or",
+   "couleur": [
+    0.9512,
+    0.8225,
+    0.5097
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_PVC_Gris",
+   "couleur": [
+    0.704,
+    0.704,
+    0.7165
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Papier",
+   "couleur": [
+    0.931,
+    0.9264,
+    0.9078
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Peinture_Jaune",
+   "couleur": [
+    0.8903,
+    0.7879,
+    0.2398
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Plafond_Beton",
+   "couleur": [
+    0.8657,
+    0.8657,
+    0.846
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Plafond_Peint",
+   "couleur": [
+    0.9034,
+    0.9034,
+    0.894
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Plastique_Beige",
+   "couleur": [
+    0.8289,
+    0.8081,
+    0.7528
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Plastique_Noir",
+   "couleur": [
+    0.18,
+    0.18,
+    0.18
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Plinthe_PVC",
+   "couleur": [
+    0.5139,
+    0.5139,
+    0.5139
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Porte_Bois_Vieilli",
+   "couleur": [
+    0.6497,
+    0.5525,
+    0.4504
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Porte_Coupe_Feu",
+   "couleur": [
+    0.7396,
+    0.3681,
+    0.3356
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Porte_Metal",
+   "couleur": [
+    0.6556,
+    0.6734,
+    0.6853
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Seuil_Alu",
+   "couleur": [
+    0.7586,
+    0.7586,
+    0.7586
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Signaletique",
+   "couleur": [
+    0.9367,
+    0.8777,
+    0.3332
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Sol_Beton",
+   "couleur": [
+    0.7926,
+    0.7824,
+    0.7618
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Sol_Epoxy",
+   "couleur": [
+    0.7206,
+    0.7389,
+    0.7449
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Sol_Gres",
+   "couleur": [
+    0.7374,
+    0.7313,
+    0.7192
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Sol_PVC",
+   "couleur": [
+    0.6947,
+    0.7009,
+    0.7069
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Stratifie_Blanc",
+   "couleur": [
+    0.8913,
+    0.8913,
+    0.8773
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_SS_Tissu_Bleu",
+   "couleur": [
+    0.3314,
+    0.4052,
+    0.5799
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Seuil_Alu",
+   "couleur": [
+    0.7586,
+    0.7586,
+    0.7586
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Signaletique",
+   "couleur": [
+    0.333,
+    0.5583,
+    0.7637
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Beton_Peint",
+   "couleur": [
+    0.589,
+    0.6205,
+    0.605
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Carrelage",
+   "couleur": [
+    0.8509,
+    0.8508,
+    0.8407
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Granit",
+   "couleur": [
+    0.705,
+    0.6926,
+    0.6798
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Granito",
+   "couleur": [
+    0.7813,
+    0.7649,
+    0.7422
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Lino",
+   "couleur": [
+    0.7827,
+    0.7714,
+    0.7235
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Moquette",
+   "couleur": [
+    0.5875,
+    0.623,
+    0.6795
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Sol_Moquette_Directeur",
+   "couleur": [
+    0.6572,
+    0.3617,
+    0.3789
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Stratifie_Gris",
+   "couleur": [
+    0.742,
+    0.742,
+    0.7298
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Tableau_Blanc",
+   "couleur": [
+    0.936,
+    0.936,
+    0.936
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Tablette",
+   "couleur": [
+    0.9007,
+    0.896,
+    0.877
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Tapis_Entree",
+   "couleur": [
+    0.3639,
+    0.3639,
+    0.3812
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Terreau",
+   "couleur": [
+    0.3056,
+    0.2415,
+    0.1846
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Tissu_Bleu",
+   "couleur": [
+    0.3314,
+    0.4052,
+    0.5799
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Tissu_Bordeaux",
+   "couleur": [
+    0.5799,
+    0.2536,
+    0.2956
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Tissu_Noir",
+   "couleur": [
+    0.2536,
+    0.2536,
+    0.2755
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_Toile_Paysage",
+   "couleur": [
+    0.6944,
+    0.7188,
+    0.5767
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.7
+  },
+  {
+   "nom": "Mat_Toile_Peinture",
+   "couleur": [
+    0.5988,
+    0.6724,
+    0.7333
+   ],
+   "metallique": 0.0,
+   "rugosite": 0.7
+  },
+  {
+   "nom": "Mat_Trottoir_Dalles",
+   "couleur": [
+    0.7305,
+    0.7244,
+    0.7125
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Caoutchouc",
+   "couleur": [
+    0.1364,
+    0.1364,
+    0.1364
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Chassis",
+   "couleur": [
+    0.2985,
+    0.2753,
+    0.2626
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Chrome",
+   "couleur": [
+    0.8853,
+    0.8853,
+    0.8853
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Disque_Frein",
+   "couleur": [
+    0.6669,
+    0.6533,
+    0.6464
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Echappement",
+   "couleur": [
+    0.5292,
+    0.4916,
+    0.4615
+   ],
+   "metallique": -1,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Etrier",
+   "couleur": [
+    0.3951,
+    0.3951,
+    0.4082
+   ],
+   "metallique": 0.5,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Feu_Recul",
+   "couleur": [
+    0.8911,
+    0.8911,
+    0.8911
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Jante_Noire",
+   "couleur": [
+    0.1645,
+    0.1645,
+    0.1751
+   ],
+   "metallique": 0.5,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Miroir",
+   "couleur": [
+    0.9168,
+    0.9168,
+    0.9168
+   ],
+   "metallique": 1.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Peinture_Noire",
+   "couleur": [
+    0.3906,
+    0.3579,
+    0.3115
+   ],
+   "metallique": 0.55,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Plaque",
+   "couleur": [
+    0.9231,
+    0.9231,
+    0.9142
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Plaque_Bande",
+   "couleur": [
+    0.2357,
+    0.4045,
+    0.7345
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Plaque_Caracteres",
+   "couleur": [
+    0.1434,
+    0.1434,
+    0.1434
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Plastique_Noir",
+   "couleur": [
+    0.1633,
+    0.1633,
+    0.1633
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Pneu",
+   "couleur": [
+    0.2274,
+    0.2123,
+    0.196
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Siege_Tissu",
+   "couleur": [
+    0.3141,
+    0.3141,
+    0.3314
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Tableau_Bord",
+   "couleur": [
+    0.2479,
+    0.2479,
+    0.2591
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  },
+  {
+   "nom": "Mat_VAN_Tapis_Cabine",
+   "couleur": [
+    0.1823,
+    0.1823,
+    0.1823
+   ],
+   "metallique": 0.0,
+   "rugosite": -1
+  }
+ ]
+}

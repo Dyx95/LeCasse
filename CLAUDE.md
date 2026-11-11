@@ -4,16 +4,19 @@ Escape game **mobile coopératif à 2 joueurs**, projet scolaire **solo**, rendu
 L'utilisateur parle français : répondre en français.
 
 - **Infiltré** : 1re personne dans une banque sur 2 niveaux (RDC + sous-sol), joystick virtuel + bouton Interagir.
-- **Support** : assis (chaise pivotante) dans une camionnette, 6 écrans de vidéosurveillance, plan électrique, note du coffre, commande de coupure.
+- **Support** : assis (chaise pivotante) dans une camionnette, 6 écrans de vidéosurveillance, manuel des fils, papier taché du coffre, ordinateur (`Commande_Ordinateur`) et bouton rouge (`Commande_Coupure`).
 - Communication par **chat texte** uniquement.
-- 4 énigmes : tableaux (le Support voit sur caméra le bon tableau via un marqueur visible des seules caméras), boîtier électrique (code LCD → fil à couper d'après le plan), coffre (séquence de 3 symboles dictée par le Support), levier + coupure de courant à maintenir **en même temps**. Chrono 15 min, pénalité 20 s par erreur.
+- Le casse (refonte du 11 novembre, valeurs **tirées au hasard** par le master) : 0. bon tableau du hall (cadre rouge visible des seules caméras) → code du digicode du bureau du directeur (post-it = symbole taché du coffre) ; 1. armoire du local technique SS : vrais fils à couper, règle du manuel du Support selon code LCD + ordre des fils → caméras « SIGNAL PERDU », chambre forte déverrouillée ; 2. code sur le flanc du boîtier du levier → tapé par le Support sur l'ordi + bouton rouge → l'Infiltré abaisse le levier pendant la coupure → alarme coupée ; 3. molette du coffre (`Porte_Coffre_Central_Battant`, 6 symboles) tournée sur 3 symboles → porte ouverte ; 4. diamant → sortie par l'entrée jusqu'à `Zone_Sortie` derrière la camionnette = victoire. Chrono 15 min, pénalité 20 s par erreur. Spécification des objets Blender : `Outils/prompt_blender_enigmes.md`.
 
 ## Stack
 
 - Unity **6000.6.0f1**, URP, **nouveau Input System uniquement** (jamais la classe `Input`).
 - Réseau **Photon PUN2 2.47** (App ID renseigné, région fixée à `eu` dans `LobbyManager`).
 - UI : uGUI legacy (`Text`, `InputField`), pas TextMeshPro.
-- Modèles 3D de l'utilisateur (Blender → .glb, importés par `com.unity.cloud.gltfast`) : `Assets/Resources/Banque_3D/` (17 pièces) et `Assets/Resources/Camionnette 3D/Camionnette.glb`.
+- Modèles 3D de l'utilisateur (Blender → .glb, importés par `com.unity.cloud.gltfast`) : `Assets/Resources/carte_complete_enigmes.glb` (banque 2 niveaux + quartier + camionnette `Camionnette_Racine` où s'installe le Support, depuis le 10 novembre). `Banque_3D/` et `Camionnette 3D/` ne sont plus utilisés. Source : `Documents\Banque_Etage\carte_complete_enigmes.blend`.
+- Matériaux procéduraux Blender = blancs à l'export glTF : `Outils/extraire_couleurs_blend.py` (Blender en arrière-plan, .blend non sauvé) écrit `Assets/Editor/carte_couleurs.json`, appliqué par `ApplyMapColors` (copies dans `Assets/Generated/Carte`). À relancer si les matériaux changent.
+- Corps de l'Infiltré pour les caméras : `Avatar_Infiltre` (pack Mini Simple Characters, `mini simple demo_02`), layer `CameraOnly`, position synchronisée par `InfiltreAvatar` (RaiseEvent 40).
+- Carte : collisions = maillages `COL_*` / `COLB_*` du modèle (rendus invisibles par le builder). Défauts d'export contournés dans `BuildBanque` (dalles extérieures centrées sur l'origine, chaussée et plafond du sous-sol non percés) : à corriger sous Blender.
 
 ## Règle n°1 : les scènes sont générées par script
 
@@ -28,11 +31,14 @@ L'utilisateur parle français : répondre en français.
 ## Architecture runtime (`Assets/Scripts/`)
 
 - `GameManager` : rôle local (master client = Infiltré ; en local, bouton « Changer de rôle »). Active `RigInfiltre` ou `RigSupport`.
-- `PuzzleManager` : **toute** la logique des énigmes, **autoritaire côté master** via `RaiseEvent` (10 action client→master, 11 maintien, 12 état master→clients). Valeurs actuellement **fixes** (tableau 3, fil bleu, séquence du coffre…).
+- `PuzzleManager` : **toute** la logique du casse, **autoritaire côté master** via `RaiseEvent` (10 action client→master, 12 état master→clients, tirage compris). Règles des fils dans `CorrectWire()` **et** `ManualText` : les modifier ensemble.
+- Décor du casse (créé par `BuildEnigmes` du builder) : `PuzzleTrigger` (fil, levier, diamant, bouton rouge), `PuzzleText3D` (codes affichés sur les plans `_Etiquette` / `_Ecran`), `WireSet` (ordre et coupe des fils), `SafeDial` (molette), `PuzzleVisuals` (voyants, levier, sirène, diamant), `ExitZone`, `KeypadPanel` (digicode, ordi). `Door` : `lockStep` (verrouillée jusqu'à une étape), `openStep` (s'ouvre seule).
 - `ChatManager` (RaiseEvent 20, écho local hors réseau), `ChatView`, `ChatSendButton`, `ChatUnreadBadge`, `PanelToggle`.
-- `LobbyManager` (code de salle 5 caractères, room à 2, `LoadLevel`), `LobbyScreens` (écrans + fondu), `LobbyButton`.
-- `InspectionController` (partagé, sous `_Managers`) : zoom/orbite sur un objet via un `InspectPoint`.
-- `Door`, `ElevatorCall` (téléport RDC↔SS), `CameraFeedDisplay` (RenderTexture par écran), `PaintingMarker` (layer `CameraOnly`).
+- `LobbyManager` (code de salle 5 caractères, room à 2), `LobbyScreens` (écrans + fondu), `LobbyButton`.
+- `IntroLoader` : vidéo `Resources/intro_le_casse` (56 s, sans son) jouée pendant le chargement asynchrone de Game, scène activée seulement à la fin (ou « Passer », visible une fois chargé). Chaque joueur la lance lui-même quand la salle est pleine : `AutomaticallySyncScene = false`, file de messages Photon en pause jusqu'à l'activation.
+- `InspectionController` (partagé, sous `_Managers`) : zoom/orbite sur un objet via un `InspectPoint` (near clip abaissé à 0,02 m pendant l'inspection).
+- `HeldItemViewer` (Support) : manuel des fils et feuille du coffre pris en main, objets 3D sous la caméra du Support (`MakeHeldManual` / `MakeHeldPaper` : copie du maillage du modèle + canvas world-space recto/verso), glisser = rotation libre, pincer = distance. Manuel = livret `HeldBook` (pages dans `ManualPages`, règles au chapitre 5 = page 6, géométrie créée au 1er affichage, boutons ‹ › `PagePrev/PageNext`). Feuille encombrée de fausses pistes : `HeldPaperView`. Faces imprimées masquées de dos par `FaceCull` (sinon le texte transparaît en miroir).
+- `Door`, `ElevatorCall` (téléport RDC↔SS), `CameraFeedDisplay` (RenderTexture par écran, « SIGNAL PERDU » après la coupure), `PaintingMarker` (layer `CameraOnly`, masque aussi le tableau décroché chez le Support).
 - UI : `VirtualJoystick`, `UiPressScale`, `LobbyFx`, `SafeAreaFitter`, `LiveText`, `PuzzlePanels` + `PuzzleButton`.
 - Canvas : HUD de chaque rig (ordre 10), `UI_Partage` (ordre 20 : chrono, toast, chat, écran de fin) pour rester au-dessus des panneaux d'énigme.
 
@@ -48,7 +54,9 @@ Lobby, chat et joystick sont au nouveau style. **Pas encore** : bouton Interagir
 - Le MCP Unity est indisponible quelques secondes après chaque recompilation : réessayer.
 - Le rechargement de domaine est désactivé dans l'éditeur : l'état statique (connexion Photon, singletons) peut persister entre deux Play.
 - Ne jamais faire `OpenScene` et `isPlaying = true` dans le même appel (ouverture asynchrone).
-- Capture d'UI : passer le canvas en `ScreenSpaceCamera`, `cam.Render()` vers une RenderTexture, sauver en PNG dans le scratchpad, puis recharger la scène **sans sauver**.
+- Capture d'UI : passer le canvas en `ScreenSpaceCamera` sur une caméra **temporaire placée loin sous la carte** (sinon le décor passe devant), `cam.Render()` vers une RenderTexture, sauver en PNG dans le scratchpad, puis recharger la scène **sans sauver** (ou faire ça en Play Mode).
+- Modifier un script pendant le Play Mode casse la partie en cours (recompilation) : arrêter le Play avant.
+- Captures de vérification : utiliser la **vraie caméra du joueur** (near clip 0,3 m), pas une caméra temporaire à 0,02 m qui masque les problèmes de coupe. L'inspection abaisse le near clip à 0,02 m.
 - Petits espaces (camionnette < 3 m) : préférer des tests physiques (`Physics.OverlapBox`, raycast depuis le rig) à la capture SceneView.
 - Placement contre un mur : distance ≥ demi-épaisseur du mur + 0,1 m.
 - En Play Mode, la souris de l'éditeur fait tourner `VanLookController` et fausse les raycasts « regard central ».

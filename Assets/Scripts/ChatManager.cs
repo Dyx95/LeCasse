@@ -65,5 +65,8 @@ public class ChatManager : MonoBehaviour, IOnEventCallback
         if (photonEvent.Code != EvChat) return;
         var data = (object[])photonEvent.CustomData;
         Append($"{(string)data[0]} : {(string)data[1]}");
+        // Le Support a les yeux sur ses caméras : sans son, il rate le message.
+        SfxManager.Play("bip");
+        SfxManager.Vibrate();
     }
 }

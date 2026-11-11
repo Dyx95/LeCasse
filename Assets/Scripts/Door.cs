@@ -7,6 +7,8 @@ using UnityEngine;
 /// Porte à charnière (le pivot du modèle Blender est sur la charnière) : chaque interaction l'ouvre ou la
 /// ferme en la faisant pivoter autour de l'axe vertical. Branchée sur InteractableObject.onInteracted.
 /// En réseau, l'état est envoyé à l'autre joueur : sinon le Support verrait sur ses caméras des portes restées fermées.
+/// Une porte peut être verrouillée jusqu'à une étape du casse (lockStep), ou s'ouvrir seule quand une étape est
+/// franchie (openStep, porte du coffre) : l'état du PuzzleManager étant synchronisé, rien de plus à envoyer.
 /// </summary>
 public class Door : MonoBehaviour, IOnEventCallback
 {
@@ -15,6 +17,11 @@ public class Door : MonoBehaviour, IOnEventCallback
     [SerializeField] float closedYaw;
     [SerializeField] float openYaw = -90f;
     [SerializeField] float speed = 240f; // degrés par seconde
+    [Tooltip("Étape du PuzzleManager à franchir avant de pouvoir ouvrir (-1 : jamais verrouillée).")]
+    [SerializeField] int lockStep = -1;
+    [SerializeField] string lockedMessage = "Verrouillé.";
+    [Tooltip("Étape du PuzzleManager qui ouvre la porte toute seule (-1 : ouverte à la main).")]
+    [SerializeField] int openStep = -1;
 
     bool open;
     float currentYaw, targetYaw;
@@ -40,6 +47,13 @@ public class Door : MonoBehaviour, IOnEventCallback
 
     public void Toggle(InteractableObject _)
     {
+        var pm = PuzzleManager.Instance;
+        if (pm != null && !pm.IsSolved(lockStep))
+        {
+            pm.ShowLocal(lockedMessage);
+            SfxManager.Play("buzzer");
+            return;
+        }
         SetOpen(!open);
         // L'état est envoyé (pas un « bascule ») : les deux joueurs ne peuvent pas diverger.
         if (PhotonNetwork.InRoom)
@@ -62,6 +76,8 @@ public class Door : MonoBehaviour, IOnEventCallback
 
     void Update()
     {
+        if (openStep >= 0 && !open && PuzzleManager.Instance != null && PuzzleManager.Instance.IsSolved(openStep))
+            SetOpen(true);
         if (Mathf.Abs(Mathf.DeltaAngle(currentYaw, targetYaw)) < 0.01f) return;
         currentYaw = Mathf.MoveTowardsAngle(currentYaw, targetYaw, speed * Time.deltaTime);
         var e = transform.localEulerAngles;

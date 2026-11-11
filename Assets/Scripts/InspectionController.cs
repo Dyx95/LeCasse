@@ -28,7 +28,14 @@ public class InspectionController : MonoBehaviour
     [SerializeField] float zoomSensitivity = 0.004f;
     [SerializeField] float maxPitch = 60f;
 
+    [Tooltip("Plan de coupe proche pendant l'inspection : à 30 cm (valeur du jeu), un petit objet vu de près " +
+             "et la table dessous seraient coupés, on verrait à travers.")]
+    [SerializeField] float inspectNearClip = 0.02f;
+
     public bool IsActive { get; private set; }
+
+    Camera cameraComponent;
+    float savedNearClip;
 
     Transform worldCamera;
     Behaviour[] disableWhileInspecting;
@@ -76,6 +83,13 @@ public class InspectionController : MonoBehaviour
         worldCamera.SetParent(null, true);
         ApplyTransform();
 
+        cameraComponent = worldCamera.GetComponent<Camera>();
+        if (cameraComponent != null)
+        {
+            savedNearClip = cameraComponent.nearClipPlane;
+            cameraComponent.nearClipPlane = Mathf.Min(savedNearClip, inspectNearClip);
+        }
+
         if (disableWhileInspecting != null)
             foreach (var b in disableWhileInspecting) if (b != null) b.enabled = false;
 
@@ -94,6 +108,7 @@ public class InspectionController : MonoBehaviour
         worldCamera.SetParent(originalParent, false);
         worldCamera.localPosition = originalLocalPos;
         worldCamera.localRotation = originalLocalRot;
+        if (cameraComponent != null) cameraComponent.nearClipPlane = savedNearClip;
 
         if (disableWhileInspecting != null)
             foreach (var b in disableWhileInspecting) if (b != null) b.enabled = true;

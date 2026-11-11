@@ -5,61 +5,101 @@ using Photon.Realtime;
 using UnityEngine;
 
 /// <summary>
-/// État global de la partie : chrono, les 4 énigmes, victoire / défaite.
+/// État global de la partie : chrono, les étapes du casse, victoire / défaite.
 ///
-/// Réseau : le master client (l'Infiltré) fait autorité. L'autre joueur lui envoie ses
-/// actions (EvAction / EvHold) et reçoit en retour l'état complet (EvState), diffusé à
-/// chaque changement et au moins une fois par seconde. Hors réseau (mode local),
-/// le joueur est sa propre autorité et le comportement est identique à avant.
+/// Déroulé (chaque étape ouvre l'accès à la suivante) :
+///   0. Bureau     : le bon tableau du hall cache le code du digicode du bureau du directeur.
+///   1. Électricité: couper le bon fil de l'armoire (manuel du Support) coupe caméras et sécurité de la chambre forte.
+///   2. Alarme     : le Support tape le code du boîtier sur l'ordi, appuie sur le bouton rouge ; l'Infiltré abaisse
+///                   le levier pendant la coupure.
+///   3. Coffre     : molette tournée sur les 3 symboles (2 sur le papier taché du Support, 1 sur le post-it du bureau).
+///   4. Diamant    : pris dans le coffre. Puis sortie jusqu'à la camionnette = victoire.
+///
+/// Toutes les valeurs (tableau, codes, ordre des fils, symboles) sont tirées au hasard par le master.
+/// Réseau : le master client (l'Infiltré) fait autorité. L'autre joueur lui envoie ses actions (EvAction) et
+/// reçoit l'état complet (EvState), diffusé à chaque changement et au moins une fois par seconde.
+/// Hors réseau (mode local), le joueur est sa propre autorité.
 /// </summary>
 public class PuzzleManager : MonoBehaviour, IOnEventCallback
 {
     public enum GameState { Playing, Won, Lost, Aborted }
 
-    enum Act { Painting = 0, Wire = 1, Symbol = 2, ClearSafe = 3 }
+    public const int StepOffice = 0, StepPower = 1, StepAlarm = 2, StepSafe = 3, StepDiamond = 4;
+    const int StepCount = 5;
+
+    enum Act { Painting, OfficeCode, Wire, BreakerCode, RedButton, Lever, Symbol, Diamond, Exit }
 
     const byte EvAction = 10; // client -> master : object[] { Act, param }
-    const byte EvHold = 11;   // client -> master : int (0 levier, 1 courant), envoyé en continu
-    const byte EvState = 12;  // master -> client : object[] { mask, temps, état, saisieCoffre, toast, toastSeq }
+    const byte EvState = 12;  // master -> client : voir BroadcastState
 
     public static PuzzleManager Instance { get; private set; }
 
     [SerializeField] float totalTime = 900f;
     [SerializeField] float wrongPenalty = 20f;
-    [SerializeField] int correctPainting = 3;                 // 1 à 5
-    [SerializeField, Range(0, 2)] int correctWire = 1;        // 0 rouge, 1 bleu, 2 vert
-    [SerializeField] int[] safeCode = { 2, 4, 1 };            // index dans SymbolNames
-    [SerializeField] float networkGrace = 0.6f;               // tolérance de synchro en réseau
-    [SerializeField] float localGrace = 8f;                   // en local un seul joueur alterne les rôles
+    [SerializeField] float powerCutDuration = 12f;
+    [SerializeField] float localPowerCutDuration = 25f; // en local un seul joueur alterne les rôles
     [SerializeField] float snapshotInterval = 1f;
-    [SerializeField] float holdSendInterval = 0.15f;
 
-    static readonly string[] WireCodes = { "E-17", "E-42", "E-63" };
-    public static readonly string[] SymbolNames = { "", "LUNE", "SOLEIL", "CLE", "ETOILE" };
-    static readonly string[] PuzzleNames = { "Cameras", "Boitier", "Coffre", "Synchro" };
+    /// <summary>Symboles de la porte du coffre, dans l'ordre Coffre_Symbole_1..6 (sens horaire depuis le haut).</summary>
+    public static readonly string[] SymbolNames = { "", "LUNE", "SOLEIL", "CLÉ", "ÉTOILE", "COURONNE", "ŒIL" };
+    /// <summary>Couleurs des fils, dans l'ordre du modèle de gauche à droite (Fil_Rouge … Fil_Noir).</summary>
+    public static readonly string[] WireNames = { "ROUGE", "BLEU", "JAUNE", "VERT", "BLANC", "NOIR" };
+    public const int Rouge = 0, Bleu = 1, Jaune = 2, Vert = 3, Blanc = 4, Noir = 5;
+    const string WireLetters = "ABCDE";
 
-    readonly bool[] solved = new bool[4];
+    // ---- Tirage de la partie (master), envoyé aux clients ----
+    int correctPainting = 1;            // 1 à 5
+    int officeCode;                     // 4 chiffres
+    int wireLetter, wireDigits;         // code LCD : lettre + 2 chiffres
+    readonly int[] wireOrder = { 0, 1, 2, 3, 4, 5 }; // couleur par emplacement, de gauche à droite
+    readonly int[] safeCode = new int[3];            // index dans SymbolNames
+    int stainedIndex;                   // symbole taché sur le papier du Support (0 à 2)
+    int breakerCode;                    // 4 chiffres, sur le flanc du boîtier du levier
+    bool setupReady;
+
+    // ---- État de la partie ----
+    readonly bool[] solved = new bool[StepCount];
     readonly List<int> safeEntry = new List<int>();
+    int paintingsRemoved, wiresCut;     // masques de bits
+    bool breakerArmed;
+    float powerUntil;                   // master : Time.time de fin de coupure
+    float powerRemaining;               // clients : reçu du master
+    float powerReceivedAt;
+    int alarmSeq;
 
-    float leverUntil, powerUntil, toastUntil, lockedToastAt;
-    float nextSnapshot, nextHoldSend;
     string toast = "";
+    float toastUntil;
     int toastSeq;
+    float nextSnapshot, nextExitSend;
     bool dirty;
 
     public GameState State { get; private set; } = GameState.Playing;
     public float TimeLeft { get; private set; }
     public string AbortReason { get; private set; } = "";
-    public bool Unlocked => solved[0] && solved[1] && solved[2];
+    /// <summary>Change à chaque toast d'étape (résolution ou erreur) : sert au SfxManager.</summary>
+    public int ToastSeq => toastSeq;
+    /// <summary>Change à chaque déclenchement de l'alarme : fait hurler la sirène.</summary>
+    public int AlarmSeq => alarmSeq;
+    public bool SetupReady => setupReady;
+
+    public int SolvedCount
+    {
+        get
+        {
+            int n = 0;
+            foreach (bool s in solved) if (s) n++;
+            return n;
+        }
+    }
 
     bool Networked => PhotonNetwork.InRoom;
     bool Authority => !Networked || PhotonNetwork.IsMasterClient;
-    float Grace => Networked ? networkGrace : localGrace;
 
     void Awake()
     {
         Instance = this;
         TimeLeft = totalTime;
+        if (Authority) Draw();
     }
 
     void OnEnable() => PhotonNetwork.AddCallbackTarget(this);
@@ -78,17 +118,38 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
             InventoryManager.Instance.OnItemAdded -= OnItemAdded;
     }
 
+    /// <summary>Tire au hasard toutes les solutions de la partie.</summary>
+    void Draw()
+    {
+        correctPainting = Random.Range(1, 6);
+        officeCode = Random.Range(1000, 10000);
+        breakerCode = Random.Range(1000, 10000);
+        wireLetter = Random.Range(0, WireLetters.Length);
+        wireDigits = Random.Range(10, 100);
+        for (int i = wireOrder.Length - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            (wireOrder[i], wireOrder[j]) = (wireOrder[j], wireOrder[i]);
+        }
+        var symbols = new List<int> { 1, 2, 3, 4, 5, 6 };
+        for (int i = 0; i < safeCode.Length; i++)
+        {
+            int k = Random.Range(0, symbols.Count);
+            safeCode[i] = symbols[k];
+            symbols.RemoveAt(k);
+        }
+        stainedIndex = Random.Range(0, safeCode.Length);
+        setupReady = true;
+    }
+
     void Update()
     {
         if (State == GameState.Playing)
         {
             TimeLeft -= Time.deltaTime;
-
             if (Authority)
             {
                 if (TimeLeft <= 0f) EndGame(GameState.Lost);
-                else if (!solved[3] && Unlocked && Time.time < leverUntil && Time.time < powerUntil)
-                    Solve(3);
             }
             else if (TimeLeft < 0f)
             {
@@ -105,44 +166,44 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     void OnItemAdded(string itemId)
     {
         if (!itemId.StartsWith("tableau_")) return;
-        if (int.TryParse(itemId.Substring("tableau_".Length), out int n)) ChoosePainting(n);
+        if (int.TryParse(itemId.Substring("tableau_".Length), out int n)) Route(Act.Painting, n);
     }
 
-    public void ChoosePainting(int n) => Route(Act.Painting, n);
+    public void SubmitOfficeCode(int code) => Route(Act.OfficeCode, code);
     public void CutWire(int color) => Route(Act.Wire, color);
+    public void SubmitBreakerCode(int code) => Route(Act.BreakerCode, code);
+    public void PullLever() => Route(Act.Lever, 0);
     public void EnterSymbol(int symbol) => Route(Act.Symbol, symbol);
-    public void ClearSafe() => Route(Act.ClearSafe, 0);
+    public void TakeDiamond() => Route(Act.Diamond, 0);
 
-    public void SetLeverHeld() => Hold(0);
-    public void SetPowerHeld() => Hold(1);
+    public void PressRedButton()
+    {
+        // Vérifié aussi côté client : le Support a l'état « code accepté » et doit savoir tout de suite pourquoi rien ne se passe.
+        if (!breakerArmed) { ShowLocal("Tapez d'abord le code de coupure sur l'ordinateur."); return; }
+        if (solved[StepAlarm]) { ShowLocal("L'alarme est déjà désactivée."); return; }
+        Route(Act.RedButton, 0);
+    }
+
+    /// <summary>Appelé en continu tant que l'Infiltré est dans la zone de sortie.</summary>
+    public void ReachExit()
+    {
+        if (State != GameState.Playing || !solved[StepDiamond]) return;
+        if (!Authority && Time.time < nextExitSend) return;
+        nextExitSend = Time.time + 0.5f;
+        Route(Act.Exit, 0);
+    }
 
     void Route(Act act, int param)
     {
+        if (State != GameState.Playing) return;
         if (Authority) Apply(act, param);
         else SendToMaster(EvAction, new object[] { (int)act, param }, true);
     }
 
-    void Hold(int which)
+    /// <summary>Message affiché seulement chez ce joueur (porte verrouillée, rappel).</summary>
+    public void ShowLocal(string message)
     {
-        if (State != GameState.Playing) return;
-
-        if (Authority)
-        {
-            if (which == 0) leverUntil = Time.time + Grace;
-            else powerUntil = Time.time + Grace;
-        }
-        else if (Time.time >= nextHoldSend)
-        {
-            nextHoldSend = Time.time + holdSendInterval;
-            SendToMaster(EvHold, which, false);
-        }
-    }
-
-    public void NotifyLocked()
-    {
-        if (Time.time - lockedToastAt < 1f) return;
-        lockedToastAt = Time.time;
-        toast = "Verrouillé : résolvez d'abord les 3 premières énigmes.";
+        toast = message;
         toastUntil = Time.time + 3f;
     }
 
@@ -159,49 +220,107 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     void Apply(Act act, int param)
     {
         if (State != GameState.Playing) return;
+        dirty = true;
 
         switch (act)
         {
             case Act.Painting:
-                if (solved[0]) return;
-                if (param == correctPainting) Solve(0);
-                else Penalty("Mauvais tableau !");
+                paintingsRemoved |= 1 << param;
+                if (param != correctPainting && !solved[StepOffice]) Penalty("Rien derrière ce tableau !");
+                break;
+
+            case Act.OfficeCode:
+                if (solved[StepOffice]) return;
+                if (param == officeCode) Solve(StepOffice, "Bureau du directeur déverrouillé !");
+                else Penalty("Code refusé !");
                 break;
 
             case Act.Wire:
-                if (solved[1]) return;
-                if (param == correctWire) Solve(1);
+                if (solved[StepPower] || (wiresCut & (1 << param)) != 0) return;
+                wiresCut |= 1 << param;
+                if (param == CorrectWire()) Solve(StepPower, "Électricité coupée : caméras et sécurité hors service !");
                 else Penalty("Mauvais fil !");
                 break;
 
+            case Act.BreakerCode:
+                if (breakerArmed) return;
+                if (param == breakerCode) breakerArmed = true;
+                else Penalty("Code de coupure refusé !");
+                break;
+
+            case Act.RedButton:
+                if (!breakerArmed || solved[StepAlarm]) return;
+                powerUntil = Time.time + (Networked ? powerCutDuration : localPowerCutDuration);
+                break;
+
+            case Act.Lever:
+                if (solved[StepAlarm]) return;
+                if (PowerCutActive) Solve(StepAlarm, "Alarme désactivée !");
+                else Alarm("Alarme ! Le courant n'était pas coupé.");
+                break;
+
             case Act.Symbol:
-                if (solved[2]) return;
+                if (solved[StepSafe]) return;
+                if (!solved[StepAlarm])
+                {
+                    safeEntry.Clear();
+                    Alarm("Alarme ! Le coffre est encore sous surveillance.");
+                    return;
+                }
                 safeEntry.Add(param);
-                dirty = true;
                 if (safeEntry.Count < safeCode.Length) return;
 
                 bool ok = true;
                 for (int i = 0; i < safeCode.Length; i++) ok &= safeEntry[i] == safeCode[i];
                 safeEntry.Clear();
-                if (ok) Solve(2);
+                if (ok) Solve(StepSafe, "Le coffre s'ouvre !");
                 else Penalty("Mauvaise combinaison !");
                 break;
 
-            case Act.ClearSafe:
-                safeEntry.Clear();
-                dirty = true;
+            case Act.Diamond:
+                if (!solved[StepSafe] || solved[StepDiamond]) return;
+                Solve(StepDiamond, "Diamant récupéré ! Rejoignez la camionnette !");
+                break;
+
+            case Act.Exit:
+                if (solved[StepDiamond]) EndGame(GameState.Won);
                 break;
         }
     }
 
-    void Solve(int index)
+    /// <summary>
+    /// Règles du manuel du Support (voir ManualText), appliquées dans l'ordre : la première qui s'applique décide.
+    /// Retourne la couleur du fil à couper.
+    /// </summary>
+    int CorrectWire()
     {
-        solved[index] = true;
-        ShowToast($"Énigme {index + 1}/4 résolue !");
-        if (GameManager.Instance != null) GameManager.Instance.NotifyPuzzleSolved(index + 1);
+        int Slot(int color) => System.Array.IndexOf(wireOrder, color);
+        char letter = WireLetters[wireLetter];
+        int tens = wireDigits / 10, units = wireDigits % 10;
 
-        foreach (bool s in solved) if (!s) return;
-        EndGame(GameState.Won);
+        if (wireOrder[0] == Noir) return wireOrder[1];
+        if ((letter == 'A' || letter == 'E') && units % 2 == 0) return Rouge;
+        if (Mathf.Abs(Slot(Jaune) - Slot(Bleu)) == 1) return Vert;
+        if (tens + units >= 10) return wireOrder[wireOrder.Length - 1];
+        if (Slot(Blanc) > Slot(Rouge)) return Blanc;
+        return wireOrder[2];
+    }
+
+    public const string ManualText =
+        "Appliquez les règles DANS L'ORDRE : la première qui est vraie indique le fil à couper.\n" +
+        "Les fils se comptent de GAUCHE à DROITE, face à l'armoire.\n\n" +
+        "1.  Le 1er fil est NOIR  →  coupez le 2e fil.\n" +
+        "2.  La lettre du code est A ou E et le dernier chiffre est pair  →  coupez le fil ROUGE.\n" +
+        "3.  Le fil JAUNE est juste à côté du fil BLEU  →  coupez le fil VERT.\n" +
+        "4.  La somme des deux chiffres du code vaut 10 ou plus  →  coupez le dernier fil (à droite).\n" +
+        "5.  Le fil BLANC est quelque part à droite du fil ROUGE  →  coupez le fil BLANC.\n" +
+        "6.  Sinon  →  coupez le 3e fil.";
+
+    void Solve(int step, string message)
+    {
+        solved[step] = true;
+        ShowToast(message);
+        if (GameManager.Instance != null) GameManager.Instance.NotifyPuzzleSolved(step + 1);
     }
 
     void Penalty(string message)
@@ -209,6 +328,12 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
         TimeLeft -= wrongPenalty;
         ShowToast($"{message} -{wrongPenalty:0} s");
         if (TimeLeft <= 0f) EndGame(GameState.Lost);
+    }
+
+    void Alarm(string message)
+    {
+        alarmSeq++;
+        Penalty(message);
     }
 
     void EndGame(GameState result)
@@ -221,7 +346,7 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     void ShowToast(string message)
     {
         toast = message;
-        toastUntil = Time.time + 3f;
+        toastUntil = Time.time + 3.5f;
         toastSeq++;
         dirty = true;
     }
@@ -236,6 +361,22 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
             reliable ? SendOptions.SendReliable : SendOptions.SendUnreliable);
     }
 
+    int[] SetupArray()
+    {
+        var s = new List<int> { correctPainting, officeCode, wireLetter, wireDigits, stainedIndex, breakerCode };
+        s.AddRange(wireOrder);
+        s.AddRange(safeCode);
+        return s.ToArray();
+    }
+
+    void ReadSetup(int[] s)
+    {
+        correctPainting = s[0]; officeCode = s[1]; wireLetter = s[2]; wireDigits = s[3]; stainedIndex = s[4]; breakerCode = s[5];
+        for (int i = 0; i < wireOrder.Length; i++) wireOrder[i] = s[6 + i];
+        for (int i = 0; i < safeCode.Length; i++) safeCode[i] = s[6 + wireOrder.Length + i];
+        setupReady = true;
+    }
+
     void BroadcastState()
     {
         dirty = false;
@@ -244,7 +385,11 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
         int mask = 0;
         for (int i = 0; i < solved.Length; i++) if (solved[i]) mask |= 1 << i;
 
-        object[] data = { mask, TimeLeft, (int)State, safeEntry.ToArray(), toast, toastSeq };
+        object[] data =
+        {
+            mask, TimeLeft, (int)State, safeEntry.Count, toast, toastSeq,
+            paintingsRemoved, wiresCut, breakerArmed, PowerCutRemaining, alarmSeq, SetupArray(),
+        };
         PhotonNetwork.RaiseEvent(EvState, data,
             new RaiseEventOptions { Receivers = ReceiverGroup.Others }, SendOptions.SendReliable);
     }
@@ -257,12 +402,6 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
                 if (!Authority) return;
                 var a = (object[])photonEvent.CustomData;
                 Apply((Act)(int)a[0], (int)a[1]);
-                break;
-
-            case EvHold:
-                if (!Authority || State != GameState.Playing) return;
-                if ((int)photonEvent.CustomData == 0) leverUntil = Time.time + Grace;
-                else powerUntil = Time.time + Grace;
                 break;
 
             case EvState:
@@ -280,46 +419,79 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
         TimeLeft = (float)d[1];
         State = (GameState)(int)d[2];
 
+        // Seul le nombre de symboles validés est affiché côté client
+        int count = (int)d[3];
         safeEntry.Clear();
-        safeEntry.AddRange((int[])d[3]);
+        for (int i = 0; i < count; i++) safeEntry.Add(0);
 
         int seq = (int)d[5];
         if (seq != toastSeq)
         {
             toastSeq = seq;
             toast = (string)d[4];
-            toastUntil = Time.time + 3f;
+            toastUntil = Time.time + 3.5f;
         }
+
+        paintingsRemoved = (int)d[6];
+        wiresCut = (int)d[7];
+        breakerArmed = (bool)d[8];
+        powerRemaining = (float)d[9];
+        powerReceivedAt = Time.time;
+        alarmSeq = (int)d[10];
+        ReadSetup((int[])d[11]);
     }
 
-    // ---------- Textes pour l'interface ----------
+    // ---------- Lecture de l'état (visuels, interface) ----------
+
+    public bool IsSolved(int step) => step < 0 || (step < solved.Length && solved[step]);
+    public bool IsPaintingRemoved(int n) => (paintingsRemoved & (1 << n)) != 0;
+    public bool IsWireCut(int color) => (wiresCut & (1 << color)) != 0;
+    public int CorrectPaintingIndex => setupReady ? correctPainting : 0;
+    public int WireColorAt(int slot) => wireOrder[slot];
+    public bool BreakerArmed => breakerArmed;
+    public int SafeEntryCount => safeEntry.Count;
+    /// <summary>Feuille du coffre du Support : rang (0 à 2) du symbole couvert par la tache.</summary>
+    public int StainedIndex => setupReady ? stainedIndex : -1;
+    public string SafeSymbolAt(int i) => setupReady ? SymbolNames[safeCode[i]] : "";
+
+    float PowerCutRemaining => Authority ? Mathf.Max(0f, powerUntil - Time.time) : Mathf.Max(0f, powerRemaining - (Time.time - powerReceivedAt));
+    public bool PowerCutActive => !solved[StepAlarm] && PowerCutRemaining > 0f;
 
     public string TimerText => $"{(int)(TimeLeft / 60):00}:{(int)(TimeLeft % 60):00}";
     public string ToastText => Time.time < toastUntil ? toast : "";
-    public string WireCodeText => WireCodes[correctWire];
-    public string PaintingHintText => correctPainting.ToString();
-    /// <summary>Numéro (1 à 5) du tableau à décrocher. Utilisé pour le marqueur visible par les caméras de surveillance.</summary>
-    public int CorrectPaintingIndex => correctPainting;
-    public string SafeCipherText => string.Join(" - ", safeCode);
 
-    public string SafeEntryText
+    // Textes affichés dans le décor (plans _Etiquette / _Ecran du modèle)
+    public string OfficeCodeText => setupReady ? officeCode.ToString() : "";
+    public string WireCodeText => setupReady ? $"{WireLetters[wireLetter]}{wireDigits:00}" : "";
+    public string BreakerCodeText => setupReady ? breakerCode.ToString() : "";
+    public string PostItText => setupReady ? $"N°{stainedIndex + 1}\n{SymbolNames[safeCode[stainedIndex]]}" : "";
+
+    /// <summary>Papier taché du Support : les 3 symboles, sauf celui couvert par la tache.</summary>
+    public string SafePaperText
     {
         get
         {
-            var parts = new List<string>();
-            foreach (int s in safeEntry) parts.Add(SymbolNames[s]);
-            for (int i = safeEntry.Count; i < safeCode.Length; i++) parts.Add("...");
-            return string.Join(" - ", parts);
-        }
-    }
-
-    public string StatusText
-    {
-        get
-        {
+            if (!setupReady) return "";
             var lines = new List<string>();
-            for (int i = 0; i < 4; i++) lines.Add($"{i + 1}. {PuzzleNames[i]} : {(solved[i] ? "OK" : "--")}");
-            return string.Join("\n", lines);
+            for (int i = 0; i < safeCode.Length; i++)
+                lines.Add(i == stainedIndex
+                    ? $"{i + 1}.  <color=#6B4A2B><i>(une tache de café a tout effacé)</i></color>"
+                    : $"{i + 1}.  {SymbolNames[safeCode[i]]}");
+            return string.Join("\n\n", lines);
         }
     }
+
+    public string SafeProgressText
+    {
+        get
+        {
+            string dots = "";
+            for (int i = 0; i < safeCode.Length; i++) dots += i < safeEntry.Count ? "●  " : "○  ";
+            return dots.TrimEnd();
+        }
+    }
+
+    /// <summary>Compte à rebours de la coupure de courant, vide le reste du temps.</summary>
+    public string PowerCutText =>
+        State == GameState.Playing && PowerCutActive ? $"COURANT COUPÉ : {Mathf.CeilToInt(PowerCutRemaining)} s" : "";
 }

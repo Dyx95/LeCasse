@@ -543,12 +543,24 @@ public static class GameSceneBuilder
         return root;
     }
 
-    static GameObject Hold(Transform parent, string id, string title, string body, string buttonLabel, PuzzleButton.Kind kind)
+    /// <summary>Pavé numérique 3 x 4 avec son afficheur (digicode, ordinateur), sur un panneau plein écran.</summary>
+    static KeypadPanel MakeKeypad(Transform panel, KeypadPanel.Target target, Vector2 center)
     {
-        var p = MakePanel(parent, id, title);
-        MakeText(p.transform, "Texte", body, 44, new Vector2(0.5f, 0.5f), new Vector2(0, 200), new Vector2(1500, 300));
-        MakeButton(p.transform, "Hold", buttonLabel, new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(800, 260), ColorAccent, kind, 0);
-        return p;
+        var half = new Vector2(0.5f, 0.5f);
+        var pad = panel.gameObject.AddComponent<KeypadPanel>();
+        pad.target = target;
+        MakeImage(panel, "Ecran", new Color(0.04f, 0.07f, 0.05f), half, center + new Vector2(0, 205), new Vector2(480, 84), false);
+        pad.display = MakeText(panel, "Saisie", "", 48, half, center + new Vector2(0, 205), new Vector2(480, 84));
+        pad.display.color = new Color(0.3f, 1f, 0.45f);
+        string[] keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK" };
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var pos = center + new Vector2((i % 3 - 1) * 170, 115 - (i / 3) * 98);
+            var kind = keys[i] == "C" ? PuzzleButton.Kind.KeyClear : keys[i] == "OK" ? PuzzleButton.Kind.KeyValidate : PuzzleButton.Kind.KeyDigit;
+            var color = kind == PuzzleButton.Kind.KeyValidate ? ColorAccent : kind == PuzzleButton.Kind.KeyClear ? ColorDanger : ColorNeutral;
+            MakeButton(panel, "Touche_" + keys[i], keys[i], half, pos, new Vector2(150, 86), color, kind, kind == PuzzleButton.Kind.KeyDigit ? int.Parse(keys[i]) : 0);
+        }
+        return pad;
     }
 
     /// <summary>
@@ -657,63 +669,166 @@ public static class GameSceneBuilder
     }
 
     // ========================================================================================
-    // ===== BANQUE : pièces modélisées sous Blender (Assets/Resources/Banque_3D/*.glb) =====
+    // ===== BANQUE : carte complète modélisée sous Blender (Assets/Resources/carte_complete_enigmes.glb) =====
     // ========================================================================================
 
-    const string BankModelDir = "Assets/Resources/Banque_3D/";
+    const string MapModelPath = "Assets/Resources/carte_complete_enigmes.glb";
+
+    // Aides de modélisation Blender à ne pas afficher : volumes de brouillard (dont une boîte de 900 m autour de la ville),
+    // modèles de fenêtres pour Geometry Nodes posés à l'origine, personnages.
+    static bool IsMapHelper(string n) =>
+        n.StartsWith("Brume_") || n.StartsWith("Brouillard_") || n.StartsWith("GN_") ||
+        n.StartsWith("Perso_") || n.StartsWith("Mini_") || n.StartsWith("Mini Simple");
+
+    // Sols extérieurs (rue, trottoirs, pelouses) : à masquer s'ils traversent l'intérieur de la banque (voir BuildBanque).
+    static readonly string[] MapExteriorGround = { "Sol_Environnement", "Chaussee_", "Trottoir_", "Pelouse_", "Bordure_" };
+
+    // Couleurs des matériaux procéduraux, extraites du .blend par Outils/extraire_couleurs_blend.py (à relancer après
+    // une modification des matériaux sous Blender).
+    const string MapColorsPath = "Assets/Editor/carte_couleurs.json";
+
+    [System.Serializable] class MapColor { public string nom; public float[] couleur; public float metallique = -1f, rugosite = -1f; }
+    [System.Serializable] class MapColors { public MapColor[] materiaux; }
 
     /// <summary>
-    /// Pièces de la banque et leur décalage. Les fichiers exportés en coordonnées monde tombent déjà à leur
-    /// place (X Unity = -X Blender, Z Unity = -Y Blender). salle_reu, Bureau_dir et guichet ont été exportés
-    /// dans leur repère local : le décalage recale leur sol sur l'emprise du plan.
+    /// Les matériaux procéduraux de Blender (bruits, rampes…) arrivent blancs : l'export glTF ne sait pas les traduire.
+    /// Les remplace par des copies teintées de leur couleur moyenne, sauvées dans Assets/Generated/Carte.
     /// </summary>
-    static readonly (string file, Vector3 offset)[] BankRooms =
+    static void ApplyMapColors(Transform bank)
     {
-        ("hall", Vector3.zero), ("couloir", Vector3.zero), ("bureaux", Vector3.zero),
-        ("salle_reu", new Vector3(-14.065f, 0f, -11.57f)),
-        ("Bureau_dir", new Vector3(-15.42f, 0f, -8.65f)),
-        ("guichet", new Vector3(-10.965f, 0f, -4.27f)),
-        ("personnel", Vector3.zero), ("local_elec", Vector3.zero), ("toilette", Vector3.zero), ("escalier", Vector3.zero),
-        ("coffre-fort", Vector3.zero), ("securite", Vector3.zero), ("sas", Vector3.zero), ("travail", Vector3.zero),
-        ("reserve", Vector3.zero), ("serveur", Vector3.zero), ("palier", Vector3.zero),
-    };
+        if (!File.Exists(MapColorsPath)) { Debug.LogWarning("[GameSceneBuilder] " + MapColorsPath + " absent : matériaux procéduraux laissés blancs."); return; }
+        var byName = new Dictionary<string, MapColor>();
+        foreach (var c in JsonUtility.FromJson<MapColors>(File.ReadAllText(MapColorsPath)).materiaux) byName[c.nom] = c;
+        const string dir = "Assets/Generated/Carte";
+        if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder("Assets/Generated", "Carte");
 
-    // Objets laissés par erreur dans un export (modèle de duplication posé à l'origine).
-    // Doublons pleins des murs du palier, qui ferment l'escalier : PS_Mur_Droit (0,3 m trop à l'ouest, bloque aussi la
-    // porte du poste) et Es_Cage_Haut_SS (bloc sans ouverture, le palier fournit déjà le mur percé de la sortie d'escalier).
-    // Escalier du modèle (U arrivant au nord, sur le palier) et gaine d'ascenseur : remplacés par BuildStairwell.
-    static readonly string[] BankHiddenParts =
+        var copies = new Dictionary<Material, Material>();
+        foreach (var r in bank.GetComponentsInChildren<Renderer>(true))
+        {
+            var mats = r.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (mats[i] == null || !byName.TryGetValue(mats[i].name, out var c)) continue;
+                if (!copies.TryGetValue(mats[i], out var copy)) copies[mats[i]] = copy = ColoredCopy(mats[i], c, dir);
+                mats[i] = copy;
+                changed = true;
+            }
+            if (changed) r.sharedMaterials = mats;
+        }
+        AssetDatabase.SaveAssets();
+    }
+
+    static Material ColoredCopy(Material source, MapColor c, string dir)
     {
-        "SF_Colonne_Modele", "PS_Mur_Droit", "Es_Cage_Haut_SS",
-        "Es_Escalier", "Es_Nez_De_Marche", "Es_Garde_Corps", "Es_Plaques_Niveau", "Es_Cloison_Escalier_Ascenseur",
-        "Es_Gaine_Guides", "Es_Gaine_Fond_Cuvette", "Ascenseur_Cabine", "Ascenseur_Panneau_Commande",
-        "Es_Cage_Gauche_SS", "Es_Cage_Bas_SS",
-    };
-    // Équipements du poste fixés sur PS_Mur_Droit : recollés sur la vraie cloison (0,1 m plus à l'est) et décalés hors
-    // de l'embrasure de la porte du palier, qu'ils rendaient trop étroite pour la capsule du joueur.
-    static readonly string[] BankSecurityWallItems = { "Centrale_Alarme", "Interrupteur_Coupure_Alarme", "PS_Plaque_Coupure" };
-    // Objets traversables : pas de collider.
-    static readonly string[] BankNoCollider = { "Barriere_Laser_Faisceaux" };
-    // Plaques et signalétique : décoratives, et celles posées au-dessus ou dans les embrasures (vers 1,8 m)
-    // accrochaient la tête du joueur.
-    static bool IsBankSign(string n) => n.Contains("Plaque");
+        string path = dir + "/" + string.Join("_", source.name.Split(Path.GetInvalidFileNameChars())) + ".mat";
+        var copy = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (copy == null) { copy = new Material(source); AssetDatabase.CreateAsset(copy, path); }
+        else { copy.shader = source.shader; copy.CopyPropertiesFromMaterial(source); }
 
-    // Sièges traversables : autour des tables, ils ne laissaient pas la place de passer (salle du personnel coupée en
-    // trois, local électrique et toilettes inaccessibles).
-    static bool IsBankSeat(string n) => n.Contains("Chaise") || n.Contains("Tabouret") || n.Contains("Fauteuil");
+        var color = new Color(c.couleur[0], c.couleur[1], c.couleur[2], 1f); // sRGB
+        foreach (var p in new[] { "baseColorFactor", "_BaseColor", "_Color" })
+            if (copy.HasProperty(p)) copy.SetColor(p, color);
+        if (c.metallique >= 0f)
+            foreach (var p in new[] { "metallicFactor", "_Metallic" })
+                if (copy.HasProperty(p)) copy.SetFloat(p, c.metallique);
+        if (c.rugosite >= 0f)
+        {
+            if (copy.HasProperty("roughnessFactor")) copy.SetFloat("roughnessFactor", c.rugosite);
+            if (copy.HasProperty("_Smoothness")) copy.SetFloat("_Smoothness", 1f - c.rugosite);
+        }
+        EditorUtility.SetDirty(copy);
+        return copy;
+    }
+
+    /// <summary>Maillage de collision (COL_ statique, COLB_ ascenseur) ou sous-maillage de l'un d'eux.</summary>
+    static bool IsCollisionMesh(Transform t, Transform root)
+    {
+        for (; t != null && t != root; t = t.parent)
+            if (t.name.StartsWith("COL_") || t.name.StartsWith("COLB_")) return true;
+        return false;
+    }
+
+    // Dalles exportées pleines alors qu'elles devraient être percées (Booléens non appliqués à l'export ?) : la chaussée
+    // de la ville passe sous toute la banque et, avec le plafond du sous-sol, bouche la trémie de l'escalier.
+    static readonly string[] MapSolidSlabs = { "Sol_Ville_Chaussee", "COL_Sol_Chaussee", "COL_Plafond_SS_02" };
+
+    // Objets traversables : le seau du local technique du sous-sol est posé dans l'embrasure de sa porte.
+    // COL_Diamant_Socle monte à 1,30 m et enferme le diamant (socle visible : 1,04 m) : remplacé par une boîte du socle.
+    static readonly string[] BankNoCollider = { "Technique_Seau", "Diamant_Socle" };
+
+    /// <summary>
+    /// Si la dalle bouche la trémie (rayon vertical en <paramref name="wellProbe"/>), la remplace par 4 bandes qui n'en
+    /// gardent que la partie hors de l'emprise de la banque. Sans effet une fois la dalle correctement percée sous Blender.
+    /// </summary>
+    static void CutSlabAroundBank(GameObject slab, Bounds footprint, Vector3 wellProbe)
+    {
+        var mc = slab.GetComponent<MeshCollider>();
+        bool temp = mc == null;
+        if (temp) { mc = slab.AddComponent<MeshCollider>(); mc.sharedMesh = slab.GetComponent<MeshFilter>().sharedMesh; }
+        Physics.SyncTransforms();
+        bool blocks = mc.Raycast(new Ray(wellProbe, Vector3.down), out _, 1.5f);
+        var b = mc.bounds;
+        if (temp) Object.DestroyImmediate(mc);
+        if (!blocks) return;
+
+        var renderer = slab.GetComponent<MeshRenderer>();
+        float x0 = Mathf.Max(footprint.min.x, b.min.x), x1 = Mathf.Min(footprint.max.x, b.max.x);
+        float z0 = Mathf.Max(footprint.min.z, b.min.z), z1 = Mathf.Min(footprint.max.z, b.max.z);
+        void Strip(string side, float ax, float bx, float az, float bz)
+        {
+            if (bx - ax < 0.01f || bz - az < 0.01f) return;
+            var s = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            s.name = slab.name + "_" + side;
+            s.transform.SetParent(slab.transform.parent, false);
+            s.transform.position = new Vector3((ax + bx) / 2f, b.center.y, (az + bz) / 2f);
+            s.transform.localScale = new Vector3(bx - ax, b.size.y, bz - az);
+            if (renderer != null) { s.GetComponent<Renderer>().sharedMaterial = renderer.sharedMaterial; Object.DestroyImmediate(s.GetComponent<Collider>()); }
+            else Object.DestroyImmediate(s.GetComponent<MeshRenderer>()); // dalle de collision : invisible
+        }
+        Strip("Sud", b.min.x, b.max.x, b.min.z, z0);
+        Strip("Nord", b.min.x, b.max.x, z1, b.max.z);
+        Strip("Ouest", b.min.x, x0, z0, z1);
+        Strip("Est", x1, b.max.x, z0, z1);
+        slab.SetActive(false);
+    }
+
+    // Sièges traversables : autour des tables, ils ne laissaient pas la place de passer.
+    static bool IsBankSeat(string n) => n.Contains("Chaise") || n.Contains("Tabouret") || n.Contains("Fauteuil") || n.Contains("Pouf");
 
     // Portes dont le sens d'ouverture est imposé (vers le sol de la pièce indiquée) :
-    // - porte blindée et grille de jour : dans la salle forte (côté sas, le battant blindé couvrirait en partie la
-    //   porte voisine du poste de sécurité) ;
-    // - portes donnant sur la cage d'escalier : jamais dans la cage, où le battant barrerait la 2e volée.
+    // - porte blindée vers le couloir du sous-sol (la grille de jour, juste derrière, s'ouvre dans la chambre forte) ;
+    // - portes de la cage d'escalier : jamais dans la cage, où le battant barrerait la volée.
     static readonly (string door, string floor)[] BankDoorSwing =
     {
-        ("Porte_Salle_Forte", "SF_Sol"), ("Grille_Salle_Forte", "SF_Sol"),
-        ("Porte_Sas_Escalier", "SAS_Sol"), ("Porte_Salle_Serveurs", "SV_Sol"),
+        ("Porte_Chambre_Forte_Battant", "Sol_Couloir_SousSol"), ("Porte_Chambre_Forte_Grille_Jour", "Sol_Chambre_Forte"),
+        ("Porte_Escalier_Battant", "Sol_Couloir"), ("Porte_Escalier_SousSol_Battant", "Sol_Hall_SousSol"),
     };
 
+    // Battants (Porte_X_Battant, Porte_X_Battant_G/D) et grille de jour ; pas les huisseries, seuils, lecteurs de badge.
     static bool IsBankDoor(string n) =>
-        (n.StartsWith("Porte_") || n.StartsWith("Grille_")) && !n.StartsWith("Porte_Entree") && !n.EndsWith("_Plaque");
+        n.StartsWith("Porte_") && !n.StartsWith("Porte_Entree") && (n.Contains("_Battant") || n.EndsWith("_Grille_Jour"));
+
+    /// <summary>Bornes de l'huisserie (ou du dormant) d'un battant, s'il y en a une.</summary>
+    static Bounds? DoorFrameBounds(Transform bank, string door)
+    {
+        int i = door.IndexOf("_Battant");
+        string stem = i >= 0 ? door.Substring(0, i) : door.Replace("_Grille_Jour", "");
+        foreach (var suffix in new[] { "_Huisserie", "_Dormant" })
+        {
+            var frame = bank.Find(stem + suffix);
+            if (frame != null) return PartBounds(bank, frame.name);
+        }
+        return null;
+    }
+
+    static Bounds LeafBounds(GameObject door)
+    {
+        var rs = door.GetComponentsInChildren<Renderer>();
+        var b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        return b;
+    }
 
     static Vector3 SnapHorizontal(Vector3 v) =>
         Mathf.Abs(v.x) >= Mathf.Abs(v.z) ? new Vector3(Mathf.Sign(v.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(v.z));
@@ -724,10 +839,27 @@ public static class GameSceneBuilder
     /// un passage étroit. Nécessite les colliders des murs et de toutes les portes fermées (voir CloseDoor), sinon
     /// la sonde traverse l'embrasure d'en face et prend un couloir pour une pièce.
     /// </summary>
-    static void CloseDoor(GameObject door)
+    static void CloseDoor(GameObject door, Bounds? frame = null)
     {
+        // Plusieurs battants sont modélisés entrouverts : on les referme dans le plan de leur huisserie (même axe fin,
+        // centre au plus près), sinon on arrondit simplement au quart de tour.
         var e = door.transform.localEulerAngles;
-        door.transform.localEulerAngles = new Vector3(e.x, Mathf.Round(e.y / 90f) * 90f, e.z);
+        float closed = Mathf.Round(e.y / 90f) * 90f;
+        if (frame.HasValue)
+        {
+            var f = frame.Value;
+            bool frameThinX = f.size.x < f.size.z;
+            float best = float.PositiveInfinity;
+            for (int k = 0; k < 4; k++)
+            {
+                door.transform.localEulerAngles = new Vector3(e.x, k * 90f, e.z);
+                var leaf = LeafBounds(door);
+                var d = leaf.center - f.center;
+                float score = Mathf.Abs(d.x) + Mathf.Abs(d.z) + ((leaf.size.x < leaf.size.z) == frameThinX ? 0f : 10f);
+                if (score < best) { best = score; closed = k * 90f; }
+            }
+        }
+        door.transform.localEulerAngles = new Vector3(e.x, closed, e.z);
         door.AddComponent<BoxCollider>(); // s'ajuste au mesh et suit la rotation de la porte
     }
 
@@ -773,6 +905,8 @@ public static class GameSceneBuilder
         foreach (var n in parts)
         {
             var go = FindPart(bank, n).gameObject;
+            // Pas de COL_ sur les meubles d'énigme : collider ajouté pour les viser (et ne pas les traverser).
+            if (go.GetComponent<Collider>() == null && go.TryGetComponent<MeshFilter>(out var pmf)) go.AddComponent<MeshCollider>().sharedMesh = pmf.sharedMesh;
             SetZoomZone(go, display, panelId);
             if (inspectFrom == null) continue;
             var io = go.GetComponent<InteractableObject>();
@@ -841,75 +975,12 @@ public static class GameSceneBuilder
     }
 
     /// <summary>Caméra de surveillance réelle placée juste devant un modèle de caméra de la banque, orientée vers sa cible.</summary>
-    static RenderTexture CameraOnModel(Transform bank, string modelName, Vector3 target, string rtName)
+    static RenderTexture CameraOnModel(Transform bank, string modelName, Vector3 target, string rtName, float below = 0.2f)
     {
         var model = PartBounds(bank, modelName).center;
-        return SurveillanceCamera("Cam_" + modelName, bank, model + (target - model).normalized * 0.2f, target, rtName);
-    }
-
-    /// <summary>
-    /// Cage d'escalier refaite pour suivre le plan du sous-sol. L'escalier en U du modèle repartait vers le nord et
-    /// arrivait sur le palier : il fallait traverser le poste de sécurité pour rejoindre le sas, et les portes du sas et
-    /// de la salle des serveurs donnaient sous les marches. Celui-ci tourne sur toute la largeur de la cage (gaine
-    /// d'ascenseur comprise ; l'ascenseur reste une téléportation par ses portes) : volée 1 le long du mur nord vers
-    /// l'est, palier intermédiaire contre le mur est, volée 2 le long du mur sud vers l'ouest, arrivée au sud-ouest
-    /// devant les portes du sas et des serveurs. Sous le palier du RDC, un passage relie l'arrivée au palier nord.
-    /// Coordonnées en X/Y Blender (Unity x = -X, z = -Y), hauteurs Unity.
-    /// </summary>
-    static void BuildStairwell(Transform bank)
-    {
-        Material Mat(string part) => FindPart(bank, part).GetComponent<Renderer>().sharedMaterial;
-        var granite = Mat("Es_Escalier");
-        var beton = Mat("Es_Cage_Gauche_SS");
-        var mur = Mat("Es_Cloison_Escalier_Ascenseur");
-        var bois = Mat("Es_Garde_Corps");
-        var sol = Mat("PL_Sol");
-        var plafond = Mat("Es_Plafond_Cage");
-        var root = new GameObject("Escalier_Plan").transform;
-        root.SetParent(FindPart(bank, "Es_Escalier").parent, false);
-
-        void Part(string n, float x0, float x1, float y0, float y1, float h0, float h1, Material m)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = n;
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(-(x0 + x1) / 2f, (h0 + h1) / 2f, -(y0 + y1) / 2f);
-            go.transform.localScale = new Vector3(x1 - x0, h1 - h0, y1 - y0);
-            go.GetComponent<Renderer>().sharedMaterial = m;
-        }
-
-        const float west = 15.37f, east = 19.17f, south = 4.48f, north = 6.93f, split = 5.70f;
-        const float landingEnd = 16.80f; // palier du RDC (porte X 15,87..16,76) et arrivée au sous-sol (porte des serveurs jusqu'à X 16,78)
-        const float midStart = 18.37f;   // palier intermédiaire contre le mur est
-        const int risers = 9;            // par volée : 9 × 16,7 cm = 1,5 m
-        const float rise = 1.5f / risers;
-        float tread = (midStart - landingEnd) / (risers - 1);
-
-        Part("Sol_Cage", west, east, 4.19f, north, -3.3f, -3f, sol); // jusqu'au nu du mur des serveurs : seuil de leur porte
-        Part("Palier_RDC", west, landingEnd, split, north, -0.25f, 0f, granite);
-        Part("Palier_Intermediaire", midStart, east, south, north, -3f, -1.5f, granite);
-        for (int i = 1; i < risers; i++)
-        {
-            float a0 = landingEnd + (i - 1) * tread;
-            Part("Marche_Volee1_" + i, a0, a0 + tread, split, north, -3f, -i * rise, granite);
-            float b1 = midStart - (i - 1) * tread;
-            Part("Marche_Volee2_" + i, b1 - tread, b1, south, split, -3f, -1.5f - i * rise, granite);
-        }
-        // Mur d'échiffre entre les volées (garde-corps de la volée 1) et garde-corps du palier du RDC au-dessus de l'arrivée.
-        Part("Mur_Echiffre", landingEnd, midStart, split - 0.05f, split + 0.05f, -3f, 1f, mur);
-        Part("Garde_Corps_Palier_RDC", west, landingEnd, split - 0.03f, split + 0.03f, 0f, 1f, bois);
-
-        // Murs de la cage remplaçant les blocs pleins du modèle, percés aux portes du sas et de la salle des serveurs.
-        Part("Mur_Cage_Ouest", 15.27f, west, 5.67f, 7.03f, -3.3f, 0f, beton);         // côté poste de sécurité
-        Part("Mur_Cage_Ouest_Haut", 15.27f, west, 4.19f, 5.67f, -0.3f, 0f, beton);     // au-dessus du mur percé du sas
-        Part("Mur_Cage_Sud_1", west, 15.89f, 4.19f, south, -3f, 0f, beton);
-        Part("Mur_Cage_Sud_Linteau", 15.89f, 16.79f, 4.19f, south, -0.91f, 0f, beton);
-        Part("Mur_Cage_Sud_2", 16.79f, east, 4.19f, south, -3f, 0f, beton);
-        Part("Plafond_Raccord", 17.25f, 17.35f, south, north, 2.7f, 2.75f, plafond);  // fente laissée par la cloison retirée
-
-        // Appliques de la cloison retirée : reposées sur le mur est (palier intermédiaire et haut de la cage).
-        foreach (var n in new[] { "Es_Applique_RDC", "Es_Applique_Palier" })
-            FindPart(bank, n).position += new Vector3(-(east - 17.25f), 0f, 0f);
+        // Un peu sous le dôme : au sous-sol, les dômes sont dans l'épaisseur de la dalle de chaussée (-0,45..-0,15 m).
+        var pos = model + (target - model).normalized * 0.2f + Vector3.down * below;
+        return SurveillanceCamera("Cam_" + modelName, bank, pos, target, rtName);
     }
 
     /// <summary>Ascenseur : viser ses portes et interagir transporte le joueur à l'autre niveau.</summary>
@@ -932,48 +1003,78 @@ public static class GameSceneBuilder
     }
 
     /// <summary>
-    /// Assemble la banque à partir des 17 pièces Blender, ajoute les collisions, rend les portes et l'ascenseur
-    /// utilisables, branche les énigmes de l'Infiltré (tableaux du hall, armoire électrique, coffre, levier)
-    /// et place les 6 caméras de surveillance sur les modèles de caméras. Retourne les flux des 6 écrans de la
-    /// camionnette, le premier étant celui qui montre le tableau à décrocher.
+    /// Instancie la carte complète (banque sur 2 niveaux + quartier), transforme ses maillages de collision COL_/COLB_ en
+    /// colliders invisibles, rend les portes et l'ascenseur utilisables, branche les 4 énigmes de l'Infiltré (tableaux du
+    /// hall, armoire électrique, coffre, levier) et place les 6 caméras de surveillance sur les modèles de caméras.
+    /// Retourne les flux des 6 écrans de la camionnette, le premier étant celui qui montre le tableau à décrocher.
     /// </summary>
     static RenderTexture[] BuildBanque(Transform env, int camOnlyLayer, out Vector3 spawnPoint, out Quaternion spawnRotation)
     {
-        var bank = new GameObject("Banque").transform;
-        bank.SetParent(env, false);
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MapModelPath);
+        if (prefab == null) throw new System.Exception("[GameSceneBuilder] Carte introuvable : " + MapModelPath);
+        var map = (GameObject)PrefabUtility.InstantiatePrefab(prefab, env);
+        // Dépaquetée : on retire des composants (rendu des COL_, Animator) et on ajoute colliders et scripts.
+        PrefabUtility.UnpackPrefabInstance(map, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        map.name = "Banque";
+        map.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        var bank = map.transform;
+        // Animations Blender des personnages, sans contrôleur : inutiles en jeu.
+        var animator = map.GetComponent<Animator>();
+        if (animator != null) Object.DestroyImmediate(animator);
 
-        foreach (var (file, offset) in BankRooms)
+        foreach (Transform t in bank)
+            if (IsMapHelper(t.name)) t.gameObject.SetActive(false);
+        // Personnages (rig Blender et pack Mini) : l'Infiltré est en 1re personne, on ne doit pas croiser son double.
+        foreach (var sk in bank.GetComponentsInChildren<SkinnedMeshRenderer>(true)) sk.gameObject.SetActive(false);
+        // Version basse définition de la camionnette, exportée près de l'origine : elle ressortait du mur du hall.
+        FindPart(bank, "Camionnette_Visuel_LOD1").gameObject.SetActive(false);
+        ApplyMapColors(bank);
+        var van = FindPart(bank, "Camionnette_Racine");
+        // Dalles extérieures exportées sans leur position (centrées sur l'origine) : elles traversent le hall à 0,33 m.
+        // Masquées tant qu'elles coupent l'intérieur ; elles reviennent seules une fois replacées sous Blender.
+        var inside = PartBounds(bank, "Dalle_Sol");
+        inside.SetMinMax(new Vector3(inside.min.x + 0.3f, 0.05f, inside.min.z + 0.3f), new Vector3(inside.max.x - 0.3f, 2.5f, inside.max.z - 0.3f));
+        foreach (Transform t in bank)
         {
-            string path = BankModelDir + file + ".glb";
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (prefab == null) throw new System.Exception("[GameSceneBuilder] Pièce introuvable : " + path);
-            var room = (GameObject)PrefabUtility.InstantiatePrefab(prefab, bank);
-            room.transform.SetPositionAndRotation(offset, Quaternion.identity);
-            // Dépaqueté pour pouvoir rattacher les plaques aux portes (reparentage interdit dans une instance de prefab).
-            PrefabUtility.UnpackPrefabInstance(room, PrefabUnpackMode.OutermostRoot, InteractionMode.AutomatedAction);
+            string n = t.name.StartsWith("COL_") ? t.name.Substring(4) : t.name;
+            if (!System.Array.Exists(MapExteriorGround, p => n.StartsWith(p))) continue;
+            var r = t.GetComponent<Renderer>();
+            if (r != null && r.bounds.Intersects(inside)) t.gameObject.SetActive(false);
         }
 
-        foreach (var t in bank.GetComponentsInChildren<Transform>(true))
-            if (System.Array.IndexOf(BankHiddenParts, t.name) >= 0) t.gameObject.SetActive(false);
-        foreach (var n in BankSecurityWallItems) FindPart(bank, n).position += new Vector3(0.1f, 0f, 0.2f);
-
-        // Collisions : sols, murs, escalier, mobilier. Les portes ont un collider propre qui pivote avec elles.
-        var doors = new List<GameObject>();
-        foreach (var t in bank.GetComponentsInChildren<Transform>(true))
-            if (IsBankDoor(t.name)) doors.Add(t.gameObject);
-        // Plaque nominative posée sur le battant : elle suit la porte au lieu de rester suspendue dans l'embrasure.
-        foreach (var door in doors)
-        {
-            var plate = door.transform.parent.Find(door.name + "_Plaque");
-            if (plate != null) plate.SetParent(door.transform, true);
-        }
+        // Collisions : uniquement les maillages COL_ (décor) et COLB_ (ascenseur) préparés sous Blender, rendus invisibles.
         foreach (var mf in bank.GetComponentsInChildren<MeshFilter>(true))
         {
             var go = mf.gameObject;
-            if (System.Array.IndexOf(BankNoCollider, go.name) >= 0 || IsBankSeat(go.name) || IsBankSign(go.name) || doors.Contains(go)) continue;
-            go.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+            if (!IsCollisionMesh(go.transform, bank)) continue;
+            // Camionnette : personne n'y marche, et ses COL_ (casier, baie, établi…) masqueraient les éléments touchables.
+            bool inVan = go.transform.IsChildOf(van);
+            string part = go.name.StartsWith("COLB_") ? go.name.Substring(5) : go.name.StartsWith("COL_") ? go.name.Substring(4) : go.name;
+            if (!inVan && !IsBankSeat(go.name) && System.Array.IndexOf(BankNoCollider, part) < 0) go.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+            var r = go.GetComponent<MeshRenderer>();
+            if (r != null) Object.DestroyImmediate(r);
         }
-        foreach (var door in doors) CloseDoor(door);
+        // Trémie de l'escalier : sondée au-dessus de la 1re volée.
+        var flight = PartBounds(bank, "Escalier_Volee_01");
+        var wellProbe = new Vector3(flight.center.x, 0.5f, flight.center.z);
+        foreach (var n in MapSolidSlabs)
+        {
+            var slab = bank.Find(n);
+            if (slab != null && slab.gameObject.activeSelf) CutSlabAroundBank(slab.gameObject, inside, wellProbe);
+        }
+
+        // Portes : chaque battant reçoit un collider propre qui pivote avec lui. Les portes d'entrée restent fermées
+        // (la partie se joue à l'intérieur).
+        var doors = new List<GameObject>();
+        foreach (Transform t in bank)
+            if (IsBankDoor(t.name) && t.name != VaultDoorName) doors.Add(t.gameObject);
+        foreach (var door in doors) CloseDoor(door, DoorFrameBounds(bank, door.name));
+        // Portes d'entrée : fermées, et verrouillées jusqu'à la prise du diamant (voir DoorLocks).
+        foreach (var n in new[] { "Porte_Entree_Battant_G", "Porte_Entree_Battant_D" })
+        {
+            CloseDoor(FindPart(bank, n).gameObject, DoorFrameBounds(bank, n));
+            doors.Add(FindPart(bank, n).gameObject);
+        }
         Physics.SyncTransforms(); // MakeDoor sonde les murs et les portes fermées pour choisir le sens d'ouverture
         foreach (var door in doors)
         {
@@ -982,22 +1083,80 @@ public static class GameSceneBuilder
                 if (name == door.name) toward = PartBounds(bank, floor).center;
             MakeDoor(door, toward);
         }
+        foreach (var (name, step, message) in DoorLocks)
+        {
+            var d = FindPart(bank, name).GetComponent<Door>();
+            SetInt(d, "lockStep", step);
+            SetStr(d, "lockedMessage", message);
+        }
 
-        // Raccord entre pièces : seuil sous la porte blindée (aucun sol dans l'épaisseur du mur entre sas et salle forte).
-        var sasFloor = PartBounds(bank, "SAS_Sol");
-        var vaultFloor = PartBounds(bank, "SF_Sol");
-        var vaultDoor = PartBounds(bank, "Porte_Salle_Forte");
-        var sill = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        sill.name = "Seuil_Salle_Forte";
-        sill.transform.SetParent(bank, false);
-        sill.transform.position = new Vector3((sasFloor.max.x + vaultFloor.min.x) / 2f, sasFloor.max.y - 0.05f, vaultDoor.center.z);
-        sill.transform.localScale = new Vector3(vaultFloor.min.x - sasFloor.max.x + 0.04f, 0.1f, vaultDoor.size.z);
-        sill.GetComponent<Renderer>().sharedMaterial = FindPart(bank, "SF_Sol").GetComponent<Renderer>().sharedMaterial;
+        BuildEnigmes(bank, camOnlyLayer, PartBounds(bank, "Sol_Hall_Accueil").center);
 
-        BuildStairwell(bank);
+        // ---- Ascenseur : couloir du RDC <-> hall du sous-sol (même emprise). La cabine reste derrière les portes
+        // palières fermées ; on arrive devant les portes, dos à elles. ----
+        var cabin = PartBounds(bank, "Ascenseur_Palier_RDC_Porte_G");
+        cabin.Encapsulate(PartBounds(bank, "Ascenseur_Palier_RDC_Porte_D"));
+        // Sortie de la cabine : perpendiculaire aux portes (leur axe fin), du côté du couloir.
+        var doorAxis = cabin.size.x < cabin.size.z ? Vector3.right : Vector3.forward;
+        var outside = doorAxis * Mathf.Sign(Vector3.Dot(PartBounds(bank, "Sol_Couloir").center - cabin.center, doorAxis));
+        var front = new Vector3(cabin.center.x, 0f, cabin.center.z) + outside * 1.2f;
+        float outsideYaw = Quaternion.LookRotation(outside).eulerAngles.y;
+        MakeElevator(bank, "Ascenseur_RDC", new[] { "Ascenseur_Palier_RDC_Porte_G", "Ascenseur_Palier_RDC_Porte_D", "Ascenseur_Boutons_Appel_RDC" },
+                     front + Vector3.up * -2.95f, outsideYaw);
+        MakeElevator(bank, "Ascenseur_SousSol", new[] { "Ascenseur_Palier_SousSol_Porte_G", "Ascenseur_Palier_SousSol_Porte_D", "Ascenseur_Boutons_Appel_SousSol" },
+                     front + Vector3.up * 0.05f, outsideYaw);
 
-        // ---- Énigme 1 : les 5 tableaux du hall (le bon est signalé aux caméras par un cadre rouge) ----
-        var hallCenter = PartBounds(bank, "Hall_Sol_Marbre").center;
+        // ---- Caméras de surveillance (une par écran de la camionnette) ----
+        // Les deux dômes du hall se partagent les 5 tableaux : Dome_02 voit le mur nord (II, III, V), Dome_01 le mur ouest (I, IV).
+        var feeds = new[]
+        {
+            CameraOnModel(bank, "Camera_Dome_02", new Vector3(-12f, 1.2f, -13.8f), "RT_Hall_Accueil"),
+            CameraOnModel(bank, "Camera_Dome_01", new Vector3(-16.8f, 1.2f, -5.3f), "RT_Hall_Entree"),
+            CameraOnModel(bank, "Camera_Murale_01", new Vector3(-10f, 0.8f, -15.5f), "RT_Couloir"),
+            CameraOnModel(bank, "Camera_Dome_SS_01", new Vector3(-13f, -2.2f, -15f), "RT_SalleForte"),   // coffre et levier
+            // Couloir du sous-sol jusqu'à la porte blindée ; 0,8 m sous le dôme pour passer sous la gaine de ventilation.
+            CameraOnModel(bank, "Camera_Dome_SS_04", new Vector3(-15f, -2.2f, -10.15f), "RT_Sas", 0.8f),
+            CameraOnModel(bank, "Camera_Dome_SS_05", new Vector3(-23f, -2.4f, -15f), "RT_Palier"),      // hall du sous-sol (escalier, ascenseur)
+        };
+
+        // Départ de l'Infiltré : dans le hall, juste derrière les portes d'entrée, face à l'intérieur.
+        var hallCenter = PartBounds(bank, "Sol_Hall_Accueil").center;
+        var entrance = PartBounds(bank, "Porte_Entree_Battant_G");
+        entrance.Encapsulate(PartBounds(bank, "Porte_Entree_Battant_D"));
+        var inward = SnapHorizontal(hallCenter - entrance.center);
+        spawnPoint = new Vector3(entrance.center.x, 0.05f, entrance.center.z) + inward * 1.3f;
+        spawnRotation = Quaternion.LookRotation(inward);
+        return feeds;
+    }
+
+    // ========================================================================================
+    // ===== LE CASSE : les étapes côté banque (voir PuzzleManager pour le déroulé) =====
+    // ========================================================================================
+
+    // Porte du coffre où l'on entre : porte la molette et les 6 symboles, s'ouvre seule quand la combinaison est bonne.
+    const string VaultDoorName = "Porte_Coffre_Central_Battant";
+
+    // Portes verrouillées jusqu'à une étape du casse, avec le message affiché à l'Infiltré.
+    static readonly (string door, int step, string message)[] DoorLocks =
+    {
+        ("Porte_Bureau_Directeur_Battant", PuzzleManager.StepOffice, "Verrouillée : tapez le code sur le digicode."),
+        // Garantit que les caméras (coupées avec l'électricité) ont servi à trouver le bon tableau avant.
+        ("Porte_Local_Technique_SS_Battant", PuzzleManager.StepOffice, "Fermée à clé. Le double est dans le bureau du directeur."),
+        ("Porte_Chambre_Forte_Battant", PuzzleManager.StepPower, "Sécurité active : coupez d'abord l'électricité de la banque."),
+        ("Porte_Chambre_Forte_Grille_Jour", PuzzleManager.StepPower, "Sécurité active : coupez d'abord l'électricité de la banque."),
+        ("Porte_Entree_Battant_G", PuzzleManager.StepDiamond, "Pas question de repartir sans le diamant !"),
+        ("Porte_Entree_Battant_D", PuzzleManager.StepDiamond, "Pas question de repartir sans le diamant !"),
+    };
+
+    // Écran du digicode, recopie de la saisie du panneau (relié dans BuildGame).
+    static TextMesh digicodeScreen;
+
+    static void BuildEnigmes(Transform bank, int camOnlyLayer, Vector3 hallCenter)
+    {
+        var logic = new GameObject("Casse").transform;
+        logic.SetParent(bank, false);
+
+        // ---- 0. Les 5 tableaux du hall : le bon (cadre rouge visible des seules caméras) cache le code du bureau ----
         string[] roman = { "I", "II", "III", "IV", "V" };
         for (int i = 0; i < roman.Length; i++)
         {
@@ -1007,10 +1166,11 @@ public static class GameSceneBuilder
             var n = axis * Mathf.Sign(Vector3.Dot(hallCenter - b.center, axis)); // vers l'intérieur du hall
             float thin = Mathf.Abs(n.x) > 0.5f ? b.size.x : b.size.z;
 
+            painting.gameObject.AddComponent<BoxCollider>(); // la carte n'a pas de COL_ pour les tableaux : il en faut un pour les viser
             var io = painting.gameObject.AddComponent<InteractableObject>();
             SetEnum(io, "type", 0);
             SetStr(io, "itemId", "tableau_" + (i + 1));
-            SetStr(io, "displayName", "Tableau " + roman[i]);
+            SetStr(io, "displayName", "Décrocher le tableau " + roman[i]);
             var pm = painting.gameObject.AddComponent<PaintingMarker>();
             SetInt(pm, "paintingIndex", i + 1);
             SetRef(pm, "marker", MakePaintingFrame(painting, b, n, camOnlyLayer));
@@ -1023,59 +1183,230 @@ public static class GameSceneBuilder
             plate.transform.localScale = new Vector3(0.16f, 0.08f, 0.01f);
             var label = Label(roman[i], wallPoint + n * 0.013f, Quaternion.LookRotation(-n), painting.parent, 0.012f);
             label.color = new Color(0.12f, 0.09f, 0.04f);
+
+            // Code du bureau, sur le papier collé au mur derrière (affiché seulement derrière le bon tableau)
+            var sheet = PlaneText(bank, "Tableau_Hall_" + roman[i] + "_Etiquette", logic, PuzzleText3D.Source.OfficeCode,
+                                  b.center + n * 5f, new Color(0.1f, 0.1f, 0.14f));
+            sheet.paintingIndex = i + 1;
         }
 
-        // ---- Énigme 2 : l'armoire électrique du local électrique (écran LCD + fils) ----
-        var cabinet = PartBounds(bank, "Armoire_Electrique_Corps");
-        var elecFloor = PartBounds(bank, "El_Sol").center;
-        MakeInspectPoints(bank, "Armoire_Electrique", cabinet, SnapHorizontal(elecFloor - cabinet.center), 1.3f, out var cabFocus, out var cabInspect);
-        MakePuzzleParts(bank, "Armoire électrique", "wire", cabFocus, cabInspect,
-            "Armoire_Electrique_Corps", "Armoire_Electrique_Porte", "Ecran_LCD_Boitier",
-            "Fil_Blanc", "Fil_Bleu", "Fil_Jaune", "Fil_Noir", "Fil_Rouge", "Fil_Vert");
+        // ---- Bureau du directeur : digicode (panneau à pavé numérique) et post-it (symbole taché du coffre) ----
+        var office = PartBounds(bank, "Sol_Bureau_Directeur").center;
+        MakePartsClickable(bank, "Digicode", "digicode", "Digicode_Bureau_Directeur");
+        var keypad = PartBounds(bank, "Digicode_Bureau_Directeur");
+        var keypadOut = SnapHorizontal(keypad.center - office);
+        var keypadText = PlaneText(bank, "Digicode_Bureau_Directeur_Ecran", logic, null, keypad.center + keypadOut * 5f, new Color(0.3f, 1f, 0.45f));
+        digicodeScreen = keypadText.GetComponent<TextMesh>();
+        Object.DestroyImmediate(keypadText); // texte écrit par le KeypadPanel du digicode
+        var postIt = PartBounds(bank, "Bureau_Directeur_PostIt_Etiquette").center;
+        var chair = PartBounds(bank, "Bureau_Directeur_Fauteuil_Cuir_01").center;
+        // Lisible depuis le côté visiteur : le haut du texte pointe vers le fauteuil du directeur
+        PlaneText(bank, "Bureau_Directeur_PostIt_Etiquette", logic, PuzzleText3D.Source.PostIt,
+                  postIt + Vector3.up, new Color(0.15f, 0.12f, 0.1f), chair - postIt);
+        // Trop petit pour être lu debout : toucher le post-it le montre de près, vu du côté visiteur
+        var postItPart = FindPart(bank, "Bureau_Directeur_PostIt").gameObject;
+        var postItCol = postItPart.AddComponent<BoxCollider>();
+        postItCol.size = Vector3.Max(postItCol.size, new Vector3(0.02f, 0.02f, 0.02f)); // 1 mm d'épaisseur : à peine visable
+        var visitor = -Vector3.ProjectOnPlane(chair - postIt, Vector3.up).normalized;
+        var postItView = new GameObject("PostIt_InspectPoint").transform;
+        postItView.SetParent(bank, false);
+        postItView.position = postIt + visitor * 0.04f + Vector3.up * 0.1f;
+        var postItFocus = new GameObject("PostIt_Focus").transform;
+        postItFocus.SetParent(bank, false);
+        postItFocus.position = postIt;
+        SetZoomZone(postItPart, "Lire le post-it", "inspect");
+        SetRef(postItPart.GetComponent<InteractableObject>(), "inspectFrom", postItView);
+        SetRef(postItPart.GetComponent<InteractableObject>(), "inspectTarget", postItFocus);
 
-        // ---- Énigme 3 : le coffre-fort de la salle forte (inspection face à sa porte) ----
-        var safeDoor = PartBounds(bank, "Coffre_Fort_Porte");
-        var safeBody = PartBounds(bank, "Coffre_Fort_Corps");
-        MakeInspectPoints(bank, "Coffre", safeDoor, SnapHorizontal(safeDoor.center - safeBody.center), 1.4f, out var safeFocus, out var safeInspect);
-        MakePuzzleParts(bank, "Coffre-fort", "safe", safeFocus, safeInspect, "Coffre_Fort_Porte", "Coffre_Fort_Corps");
+        // ---- 1. Armoire électrique (local technique du sous-sol) : porte, 6 fils à couper, écran LCD ----
+        var elecFloor = PartBounds(bank, "Sol_Local_Technique_SS").center;
+        var cabinetBody = FindPart(bank, "Armoire_Electrique_Corps").gameObject;
+        cabinetBody.AddComponent<MeshCollider>().sharedMesh = cabinetBody.GetComponent<MeshFilter>().sharedMesh;
+        // Porte modélisée ouverte : refermée contre l'armoire (90° plus loin), puis rendue utilisable.
+        var cabinetDoor = FindPart(bank, "Armoire_Electrique_Porte").gameObject;
+        float openYaw = cabinetDoor.transform.localEulerAngles.y;
+        float closedYaw = ClosestYaw(cabinetDoor, new[] { openYaw + 90f, openYaw - 90f }, PartBounds(bank, "Armoire_Electrique_Corps").center);
+        closedYaw = Mathf.Round(closedYaw / 90f) * 90f; // ouverte de 100° dans le modèle : fermée = alignée sur l'armoire
+        cabinetDoor.transform.localEulerAngles = new Vector3(0f, closedYaw, 0f);
+        cabinetDoor.AddComponent<BoxCollider>();
+        var cabDoor = cabinetDoor.AddComponent<Door>();
+        SetFloat(cabDoor, "closedYaw", closedYaw);
+        SetFloat(cabDoor, "openYaw", openYaw);
+        SetZoomZone(cabinetDoor, "Armoire électrique", "");
+        UnityEventTools.AddPersistentListener(cabinetDoor.GetComponent<InteractableObject>().onInteracted, cabDoor.Toggle);
 
-        // ---- Énigme 4 : le levier de synchronisation, à côté du coffre ----
-        MakePuzzleParts(bank, "Levier", "lever", null, null, "Levier_Synchro", "SF_Levier_Support");
-
-        // ---- Ascenseur : RDC (couloir) <-> sous-sol (palier), arrivée face aux portes ouvertes côté couloir/palier ----
-        var cabin = PartBounds(bank, "Ascenseur_Porte_G");
-        cabin.Encapsulate(PartBounds(bank, "Ascenseur_Porte_D"));
-        MakeElevator(bank, "Ascenseur_RDC", new[] { "Ascenseur_Porte_G", "Ascenseur_Porte_D", "Ascenseur_Bouton_Appel" },
-                     new Vector3(cabin.center.x, -2.95f, -7.8f), 180f);
-        MakeElevator(bank, "Ascenseur_SousSol", new[] { "Ascenseur_Porte_SS_G", "Ascenseur_Porte_SS_D", "Ascenseur_Bouton_Appel_SS" },
-                     new Vector3(cabin.center.x, 0.05f, -7.8f), 180f);
-
-        // ---- Caméras de surveillance (une par écran de la camionnette) ----
-        // Les deux caméras du hall se partagent les 5 tableaux : Accueil voit les murs III et V, Entrée voit I, II et IV.
-        var feeds = new[]
+        string[] wireModel = { "Rouge", "Bleu", "Jaune", "Vert", "Blanc", "Noir" }; // même ordre que PuzzleManager.WireNames
+        var wires = logic.gameObject.AddComponent<WireSet>();
+        var whole = new Object[6]; var cutA = new Object[6]; var cutB = new Object[6];
+        for (int c = 0; c < 6; c++)
         {
-            CameraOnModel(bank, "Camera_Surveillance_Hall_Accueil", new Vector3(-10f, 1.3f, -4.2f), "RT_Hall_Accueil"),
-            CameraOnModel(bank, "Camera_Surveillance_Hall_Entree", new Vector3(-0.5f, 1.3f, -0.8f), "RT_Hall_Entree"),
-            CameraOnModel(bank, "Camera_Surveillance_Couloir_Ouest", new Vector3(-19f, 1.0f, -7.8f), "RT_Couloir"),
-            CameraOnModel(bank, "Camera_Surveillance_SalleForte_3", new Vector3(-6.2f, -2.0f, -5.8f), "RT_SalleForte"),
-            CameraOnModel(bank, "Camera_Surveillance_Sas", new Vector3(-10f, -2.3f, -4.9f), "RT_Sas"),
-            CameraOnModel(bank, "Camera_Surveillance_Palier_SS", new Vector3(-16f, -2.4f, -7.8f), "RT_Palier"),
-        };
+            var w = FindPart(bank, "Fil_" + wireModel[c]).gameObject;
+            var a = FindPart(bank, "Fil_" + wireModel[c] + "_Coupe_A").gameObject;
+            var z = FindPart(bank, "Fil_" + wireModel[c] + "_Coupe_B").gameObject;
+            a.SetActive(false);
+            z.SetActive(false);
+            whole[c] = w; cutA[c] = a; cutB[c] = z;
+            // Collider un peu plus épais que le fil (2 cm) pour le viser au doigt, sans déborder sur le voisin (5 cm)
+            var col = w.AddComponent<BoxCollider>();
+            col.size = new Vector3(col.size.x, col.size.y, Mathf.Max(col.size.z, 0.04f));
+            SetZoomZone(w, "Couper ce fil", "");
+            var cut = w.AddComponent<PuzzleTrigger>();
+            cut.action = PuzzleTrigger.Action.CutWire;
+            cut.param = c;
+            UnityEventTools.AddPersistentListener(w.GetComponent<InteractableObject>().onInteracted, cut.Fire);
+        }
+        SetRefArray(wires, "whole", whole);
+        SetRefArray(wires, "cutA", cutA);
+        SetRefArray(wires, "cutB", cutB);
+        PlaneText(bank, "Ecran_LCD_Boitier_Ecran", logic, PuzzleText3D.Source.WireCode, elecFloor + Vector3.up * 1.5f, new Color(0.3f, 1f, 0.45f));
 
-        // Départ de l'Infiltré : dans le hall, juste derrière les portes d'entrée, face à l'intérieur.
-        var entrance = PartBounds(bank, "Porte_Entree_G");
-        entrance.Encapsulate(PartBounds(bank, "Porte_Entree_D"));
-        var inward = SnapHorizontal(hallCenter - entrance.center);
-        spawnPoint = new Vector3(entrance.center.x, 0.05f, entrance.center.z) + inward * 1.3f;
-        spawnRotation = Quaternion.LookRotation(inward);
-        return feeds;
+        // ---- 2. Boîtier de désactivation de la chambre forte : levier et code de coupure sur son flanc ----
+        var leverBox = PartBounds(bank, "SF_Levier_Support");
+        foreach (var n in new[] { "Levier_Synchro", "SF_Levier_Support" })
+        {
+            var go = FindPart(bank, n).gameObject;
+            go.AddComponent<BoxCollider>();
+            SetZoomZone(go, "Abaisser le levier", "");
+            var pull = go.AddComponent<PuzzleTrigger>();
+            pull.action = PuzzleTrigger.Action.PullLever;
+            UnityEventTools.AddPersistentListener(go.GetComponent<InteractableObject>().onInteracted, pull.Fire);
+        }
+        var tag = PartBounds(bank, "Boitier_Desactivation_Etiquette");
+        PlaneText(bank, "Boitier_Desactivation_Etiquette", logic, PuzzleText3D.Source.BreakerCode,
+                  tag.center + (tag.center - leverBox.center).normalized * 5f, new Color(0.1f, 0.1f, 0.12f));
+
+        // Petit coffre-fort de l'ancienne version, posé dans la chambre forte : il ferait doublon avec le grand coffre
+        foreach (var n in new[] { "Coffre_Fort_Corps", "Coffre_Fort_Porte" })
+            FindPart(bank, n).gameObject.SetActive(false);
+
+        // ---- 3. Le coffre : porte à molette, 6 symboles, ouverture automatique sur la bonne combinaison ----
+        var vaultDoor = FindPart(bank, VaultDoorName).gameObject;
+        // Face avant (molette, symboles) : à l'opposé de l'intérieur du coffre
+        var dialBounds = PartBounds(bank, "Coffre_Molette");
+        var dialAxis = SnapHorizontal(dialBounds.center - PartBounds(bank, "Chambre_Forte_Coffre_Central").center);
+        float vaultClosed = vaultDoor.transform.localEulerAngles.y;
+        float vaultOpen = ClosestYaw(vaultDoor, new[] { vaultClosed + 90f, vaultClosed - 90f }, dialBounds.center + dialAxis * 3f); // s'ouvre vers la chambre forte
+        vaultDoor.AddComponent<BoxCollider>();
+        var vault = vaultDoor.AddComponent<Door>();
+        SetFloat(vault, "closedYaw", vaultClosed);
+        SetFloat(vault, "openYaw", vaultOpen);
+        SetInt(vault, "openStep", PuzzleManager.StepSafe);
+        SetFloat(vault, "speed", 45f); // lourde porte blindée
+
+        var dial = FindPart(bank, "Coffre_Molette");
+        dial.SetParent(vaultDoor.transform, true); // suit la porte quand elle s'ouvre
+        var angles = new float[6];
+        var symbols = new Object[6];
+        for (int k = 0; k < 6; k++)
+        {
+            var sym = FindPart(bank, "Coffre_Symbole_" + (k + 1));
+            var dir = Vector3.ProjectOnPlane(PartBounds(bank, sym.name).center - dialBounds.center, dialAxis);
+            angles[k] = Vector3.SignedAngle(Vector3.up, dir, dialAxis); // le repère de la molette est en haut
+            symbols[k] = sym.GetComponent<Renderer>();
+        }
+        var safeDial = dial.gameObject.AddComponent<SafeDial>();
+        var soDial = new SerializedObject(safeDial);
+        soDial.FindProperty("axis").vector3Value = dialAxis;
+        var anglesProp = soDial.FindProperty("symbolAngles");
+        anglesProp.arraySize = 6;
+        for (int k = 0; k < 6; k++) anglesProp.GetArrayElementAtIndex(k).floatValue = angles[k];
+        soDial.ApplyModifiedPropertiesWithoutUndo();
+        SetRefArray(safeDial, "symbolRenderers", symbols);
+
+        // Inspection bien en face : les symboles doivent être lisibles
+        MakeInspectPoints(bank, "Coffre", dialBounds, dialAxis, 0.75f, out var safeFocus, out var safeInspect);
+        safeInspect.position = dialBounds.center + dialAxis * 0.75f;
+        SetZoomZone(vaultDoor, "Coffre", "safe");
+        SetRef(vaultDoor.GetComponent<InteractableObject>(), "inspectFrom", safeInspect);
+        SetRef(vaultDoor.GetComponent<InteractableObject>(), "inspectTarget", safeFocus);
+
+        // ---- 4. Le diamant, sous sa vitrine au fond du coffre ----
+        FindPart(bank, "Diamant_Socle").gameObject.AddComponent<BoxCollider>(); // s'arrête sous le diamant
+        foreach (var n in new[] { "Diamant", "Diamant_Vitrine" })
+        {
+            var go = FindPart(bank, n).gameObject;
+            go.AddComponent<BoxCollider>();
+            SetZoomZone(go, "Prendre le diamant", "");
+            var take = go.AddComponent<PuzzleTrigger>();
+            take.action = PuzzleTrigger.Action.TakeDiamond;
+            UnityEventTools.AddPersistentListener(go.GetComponent<InteractableObject>().onInteracted, take.Fire);
+        }
+        var lamp = new GameObject("Lumiere_Coffre", typeof(Light));
+        lamp.transform.SetParent(logic, false);
+        lamp.transform.position = PartBounds(bank, "Luminaire_Coffre_Central").center + Vector3.down * 0.3f;
+        var lampLight = lamp.GetComponent<Light>();
+        lampLight.type = LightType.Point; lampLight.color = new Color(0.85f, 0.92f, 1f); lampLight.intensity = 2f; lampLight.range = 6f;
+
+        // ---- Réactions du décor : voyants, levier, sirène, diamant ----
+        var visuals = logic.gameObject.AddComponent<PuzzleVisuals>();
+        visuals.vaultLight = FindPart(bank, "Porte_Chambre_Forte_Voyant").GetComponent<Renderer>();
+        visuals.leverLight = FindPart(bank, "Levier_Voyant").GetComponent<Renderer>();
+        visuals.lever = FindPart(bank, "Levier_Synchro");
+        // Le levier pivote autour de l'axe horizontal parallèle au mur et s'abaisse vers l'Infiltré
+        var wallOut = SnapHorizontal(PartBounds(bank, "Levier_Synchro").center - leverBox.center);
+        visuals.leverAxis = Vector3.Cross(Vector3.up, wallOut);
+        visuals.leverAngle = 140f;
+        visuals.siren = FindPart(bank, "Sirene_Chambre_Forte").GetComponent<Renderer>();
+        visuals.diamond = new[] { FindPart(bank, "Diamant").gameObject, FindPart(bank, "Diamant_Vitrine").gameObject };
+
+        // Zone de sortie : invisible, testée par ExitZone (ajouté dans BuildGame, qui connaît le rig de l'Infiltré)
+        FindPart(bank, "Zone_Sortie").GetComponent<Renderer>().enabled = false;
+    }
+
+    /// <summary>Parmi des angles candidats, celui qui amène le battant le plus près du point donné.</summary>
+    static float ClosestYaw(GameObject leaf, float[] candidates, Vector3 toward)
+    {
+        var t = leaf.transform;
+        var e = t.localEulerAngles;
+        float best = candidates[0], bestDist = float.PositiveInfinity;
+        foreach (float yaw in candidates)
+        {
+            t.localEulerAngles = new Vector3(e.x, yaw, e.z);
+            float d = Vector3.Distance(LeafBounds(leaf).center, toward);
+            if (d < bestDist) { bestDist = d; best = yaw; }
+        }
+        t.localEulerAngles = e;
+        return best;
+    }
+
+    /// <summary>
+    /// Texte 3D posé sur un plan vide du modèle (étiquette, écran), tourné vers le côté où se trouve `facing`.
+    /// `readUp` : direction du haut du texte pour un plan horizontal (sinon, la verticale).
+    /// </summary>
+    static PuzzleText3D PlaneText(Transform bank, string planeName, Transform parent, PuzzleText3D.Source? source,
+                                  Vector3 facing, Color color, Vector3? readUp = null)
+    {
+        var plane = FindPart(bank, planeName);
+        var r = plane.GetComponent<Renderer>();
+        var b = r.bounds;
+        // Normale = axe le plus fin du plan, orientée vers `facing`
+        var size = b.size;
+        var normal = size.x <= size.y && size.x <= size.z ? Vector3.right : size.y <= size.z ? Vector3.up : Vector3.forward;
+        normal *= Mathf.Sign(Vector3.Dot(facing - b.center, normal));
+        var up = readUp.HasValue ? Vector3.ProjectOnPlane(readUp.Value, normal).normalized : Vector3.up;
+        // Largeur et hauteur du plan vues de face
+        var right = Vector3.Cross(up, normal);
+        var absRight = new Vector3(Mathf.Abs(right.x), Mathf.Abs(right.y), Mathf.Abs(right.z));
+        var absUp = new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z));
+        var faceSize = new Vector2(Vector3.Dot(absRight, size), Vector3.Dot(absUp, size));
+
+        var tm = Label("", b.center + normal * 0.002f, Quaternion.LookRotation(-normal, up), parent, 0.01f);
+        tm.gameObject.name = "Texte_" + planeName;
+        tm.color = color;
+        tm.lineSpacing = 0.9f;
+        var text = tm.gameObject.AddComponent<PuzzleText3D>();
+        if (source.HasValue) text.source = source.Value;
+        text.maxSize = faceSize * 0.85f;
+        text.plane = source == PuzzleText3D.Source.OfficeCode ? r : null; // papier visible seulement derrière le bon tableau
+        return text;
     }
 
     // ========================================================================================
-    // ===== CAMIONNETTE : modèle Blender de l'utilisateur (Assets/Resources/Camionnette 3D/Camionnette.glb) =====
+    // ===== CAMIONNETTE : Camionnette_Racine de la carte (intérieur repris de l'ancien Camionnette.glb) =====
     // ========================================================================================
 
-    const string VanModelPath = "Assets/Resources/Camionnette 3D/Camionnette.glb";
+    // Plancher de la soute dans l'ancien Camionnette.glb (racine à l'origine, sans rotation) : repère commun aux deux modèles.
+    static readonly Vector3 VanFloorInOldModel = new Vector3(-1.775f, -0.025f, 0f);
 
     static Transform FindPart(Transform root, string partName)
     {
@@ -1134,6 +1465,11 @@ public static class GameSceneBuilder
         var display = root.AddComponent<CameraFeedDisplay>();
         SetRef(display, "screenRenderer", r);
         SetRef(display, "feed", feed);
+        var lost = Label("SIGNAL\nPERDU", root.transform.TransformPoint(new Vector3(0f, 0f, 0.003f)),
+                         root.transform.rotation * Quaternion.Euler(0f, 180f, 0f), root.transform, size.y * 0.025f);
+        lost.color = new Color(0.95f, 0.2f, 0.15f);
+        lost.gameObject.SetActive(false);
+        SetRef(display, "signalLost", lost.gameObject);
 
         SetZoomZone(root, "Caméra", "cameras");
         var inspect = new GameObject("InspectPoint");
@@ -1155,6 +1491,135 @@ public static class GameSceneBuilder
         tm.color = new Color(0.12f, 0.12f, 0.16f);
     }
 
+    /// <summary>Éléments du modèle qui, touchés, mettent un document dans les mains du Support (HeldItemViewer).</summary>
+    static void MakeHoldable(Transform root, string display, int item, params string[] partNames)
+    {
+        MakePartsClickable(root, display, "tenir", partNames);
+        foreach (var n in partNames)
+        {
+            var go = FindPart(root, n).gameObject;
+            var hold = go.AddComponent<PuzzleTrigger>();
+            hold.action = PuzzleTrigger.Action.HoldItem;
+            hold.param = item;
+            UnityEventTools.AddPersistentListener(go.GetComponent<InteractableObject>().onInteracted, hold.Fire);
+        }
+    }
+
+    const float HeldPixelsPerMeter = 4000f; // résolution du texte imprimé sur les documents tenus
+
+    /// <summary>
+    /// Document tenu en main, masqué sous la caméra du Support : copie du maillage du modèle, posée face à la
+    /// caméra (axe fin du modèle = Y), avec un canvas imprimé sur chaque face. Recto = face tournée vers la caméra.
+    /// </summary>
+    static GameObject MakeHeldItem(Transform cam, string name, Transform model, out RectTransform front, out RectTransform back,
+                                   Color frontColor, Color backColor)
+    {
+        var root = new GameObject(name);
+        root.transform.SetParent(cam, false);
+        var mf = model.GetComponent<MeshFilter>();
+        var b = mf.sharedMesh.bounds;
+        var lie = Quaternion.Euler(-90f, 0f, 0f); // dessus du modèle (+Y) vers la caméra, son +Z vers le haut
+
+        var mesh = new GameObject("Maillage", typeof(MeshFilter), typeof(MeshRenderer));
+        mesh.transform.SetParent(root.transform, false);
+        mesh.transform.localRotation = lie;
+        mesh.transform.localPosition = -(lie * b.center); // centré sur la racine (point de rotation)
+        mesh.GetComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+        mesh.GetComponent<MeshRenderer>().sharedMaterials = model.GetComponent<MeshRenderer>().sharedMaterials;
+
+        var face = new Vector2(b.size.x, b.size.z) * 0.96f;
+        float half = b.size.y / 2f + 0.0006f;
+        front = FaceCanvas(root.transform, "Recto", face, -half, false, frontColor);
+        back = FaceCanvas(root.transform, "Verso", face, half, true, backColor);
+        root.SetActive(false);
+        return root;
+    }
+
+    static RectTransform FaceCanvas(Transform parent, string name, Vector2 size, float z, bool flipped, Color background)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(FaceCull));
+        go.transform.SetParent(parent, false);
+        go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+        var rt = (RectTransform)go.transform;
+        rt.sizeDelta = size * HeldPixelsPerMeter;
+        rt.localScale = Vector3.one / HeldPixelsPerMeter;
+        rt.localPosition = new Vector3(0f, 0f, z);
+        rt.localRotation = flipped ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+        var bg = MakeImage(rt, "Fond", background, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, false);
+        StretchFull(bg);
+        return rt;
+    }
+
+    static Text FaceText(RectTransform face, string name, string content, int size, float y, float height, Color color,
+                         FontStyle style = FontStyle.Normal, TextAnchor align = TextAnchor.MiddleCenter)
+    {
+        var t = MakeText(face, name, content, size, new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(face.sizeDelta.x * 0.88f, height));
+        t.color = color; t.fontStyle = style; t.alignment = align;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        return t;
+    }
+
+    /// <summary>
+    /// Manuel de l'armoire électrique : livret qu'on ouvre et dont on tourne les pages (HeldBook, géométrie créée au
+    /// premier affichage). Format et épaisseur repris du modèle Camionnette_Manuel.
+    /// </summary>
+    static GameObject MakeHeldManual(Transform cam, Transform model)
+    {
+        var root = new GameObject("Tenu_Manuel");
+        root.transform.SetParent(cam, false);
+        var b = model.GetComponent<MeshFilter>().sharedMesh.bounds; // posé à plat : épaisseur = Y
+        var book = root.AddComponent<HeldBook>();
+        book.font = font;
+        book.coverMaterial = Mat(new Color(0.11f, 0.16f, 0.28f));
+        book.paperMaterial = Mat(new Color(0.95f, 0.93f, 0.86f));
+        book.pageSize = new Vector2(b.size.x, b.size.z);
+        book.thickness = b.size.y;
+        root.SetActive(false);
+        return root;
+    }
+
+    /// <summary>Feuille du coffre : 3 symboles au recto, dont un sous une tache de café ; mention au verso.</summary>
+    static GameObject MakeHeldPaper(Transform cam, Transform model)
+    {
+        var ink = new Color(0.1f, 0.14f, 0.35f); // stylo bleu
+        var paper = new Color(0.96f, 0.94f, 0.88f);
+        var go = MakeHeldItem(cam, "Tenu_Feuille", model, out var front, out var back, paper, paper);
+        var grey = new Color(0.3f, 0.3f, 0.35f);
+        var pencil = new Color(0.35f, 0.35f, 0.38f);
+        float h = front.sizeDelta.y;
+        var view = go.AddComponent<HeldPaperView>();
+
+        // Recto encombré : seule la combinaison « ACTUELLE » est la bonne
+        FaceText(front, "Titre", "COFFRE CENTRAL", 36, h * 0.43f, 54, new Color(0.15f, 0.15f, 0.18f), FontStyle.Bold);
+        FaceText(front, "Ancienne", "Ancienne combinaison (jusqu'au 31/10) :", 22, h * 0.355f, 36, grey, FontStyle.Italic, TextAnchor.MiddleLeft);
+        view.oldCombo = FaceText(front, "AncienneSymboles", "", 30, h * 0.305f, 44, ink, FontStyle.Italic, TextAnchor.MiddleLeft);
+        // Trait rouge qui barre l'ancienne combinaison (largeur ajustée au texte par HeldPaperView)
+        var strike = MakeImage(view.oldCombo.transform, "Rature", new Color(0.75f, 0.12f, 0.1f, 0.9f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(300, 4), false);
+        strike.pivot = new Vector2(0f, 0.5f);
+        strike.anchoredPosition = new Vector2(-8f, 0f);
+        strike.localRotation = Quaternion.Euler(0f, 0f, 2f);
+        view.oldStrike = strike;
+        FaceText(front, "Maintenance", "Combinaison de maintenance (NE PAS UTILISER) :", 22, h * 0.235f, 36, grey, FontStyle.Italic, TextAnchor.MiddleLeft);
+        view.maintenanceCombo = FaceText(front, "MaintenanceSymboles", "", 30, h * 0.185f, 44, pencil, FontStyle.Italic, TextAnchor.MiddleLeft);
+        FaceText(front, "Actuelle", "ACTUELLE — depuis le 04/11, dans l'ordre :", 25, h * 0.095f, 40, new Color(0.15f, 0.15f, 0.18f), FontStyle.Bold, TextAnchor.MiddleLeft);
+        view.lines = new Text[3];
+        for (int i = 0; i < 3; i++)
+            view.lines[i] = FaceText(front, "Ligne" + (i + 1), (i + 1) + ".", 46, h * (0.0f - i * 0.11f), 70, ink, FontStyle.Italic, TextAnchor.MiddleLeft);
+        // Tache de café : grosse auréole + éclaboussure, placée sur la ligne tachée par HeldPaperView
+        var stain = MakeImage(front, "Tache", new Color(0.42f, 0.27f, 0.13f, 0.9f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(330, 120), false);
+        stain.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        var splash = MakeImage(stain, "Eclaboussure", new Color(0.42f, 0.27f, 0.13f, 0.75f), new Vector2(1f, 0f), new Vector2(10, -10), new Vector2(60, 48), false);
+        splash.GetComponent<UnityEngine.UI.Image>().sprite = circleSprite;
+        stain.anchoredPosition = new Vector2(30f, 0f);
+        view.stain = stain;
+        FaceText(front, "Notes", "Rappel : changer la combinaison chaque mois.\nProblème → Marc, poste 214", 20, -h * 0.4f, 70, pencil, FontStyle.Italic, TextAnchor.MiddleLeft);
+
+        // Verso : notes sans rapport
+        FaceText(back, "Notes", "Réunion jeudi 10 h — salle 2\n\nCode photocopieuse : 4417\n\nAcheter : café, gobelets, piles AA\n\n" +
+                 "Badge de Sophie à renouveler\n\nNe JAMAIS noter la combinaison !!\n(bon… juste cette fois)", 26, 0f, h * 0.8f, pencil, FontStyle.Italic, TextAnchor.MiddleLeft);
+        return go;
+    }
+
     /// <summary>
     /// Rend cliquables plusieurs éléments du modèle formant un même meuble : un BoxCollider ajusté (et orienté)
     /// sur chaque mesh plutôt qu'une boîte englobante, qui capterait les touchers destinés aux meubles voisins.
@@ -1170,21 +1635,24 @@ public static class GameSceneBuilder
     }
 
     /// <summary>
-    /// Place la soute de la camionnette modélisée sous Blender et y branche le côté Support des 4 énigmes :
-    /// 6 écrans = 6 caméras de surveillance (une chacun, dans l'ordre de `feeds`), Plan électrique = baie serveurs
-    /// (feuille visible derrière sa vitre), Note du coffre = casier, coupure = Commande_Coupure.
+    /// Place la soute de la camionnette modélisée sous Blender et y branche le côté Support du casse :
+    /// 6 écrans = 6 caméras de surveillance (une chacun, dans l'ordre de `feeds`), manuel des fils, papier taché du
+    /// coffre, ordinateur (code de coupure) et bouton rouge (Commande_Coupure).
     /// </summary>
-    static void BuildCamionnette(Transform env, Transform interactables, RenderTexture[] feeds,
+    static void BuildCamionnette(Transform bank, RenderTexture[] feeds,
                                  out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair)
     {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(VanModelPath);
-        if (prefab == null) throw new System.Exception("[GameSceneBuilder] Modèle introuvable : " + VanModelPath);
-
-        var van = (GameObject)PrefabUtility.InstantiatePrefab(prefab, env);
-        van.name = "Camionnette";
-        van.transform.position = new Vector3(100f, 0f, 0f);
-        van.transform.rotation = Quaternion.identity;
-        var root = van.transform;
+        // Camionnette garée dans la rue de la carte. Son intérieur est celui de l'ancien Camionnette.glb, tourné et
+        // surélevé ; les placements ci-dessous sont écrits dans le repère de l'ancien modèle (sans rotation, à l'origine).
+        // On pose donc temporairement la camionnette pour que ce repère coïncide avec le monde, puis on la remet en
+        // place : tout ce qui est créé ici lui est rattaché et la suit.
+        var root = FindPart(bank, "Camionnette_Racine");
+        var oldFrame = FindPart(root, "Sol_Soute").localToWorldMatrix * Matrix4x4.Translate(-VanFloorInOldModel);
+        var parked = Matrix4x4.TRS(root.position, root.rotation, Vector3.one);
+        var posed = oldFrame.inverse * parked;
+        root.SetPositionAndRotation(posed.GetColumn(3), posed.rotation);
+        var interactables = new GameObject("Support_Interactables").transform;
+        interactables.SetParent(root, false);
 
         // Éclairage : point light sous l'ampoule suspendue du modèle.
         var bulb = PartBounds(root, "Ampoule");
@@ -1202,26 +1670,105 @@ public static class GameSceneBuilder
         for (int i = 0; i < screens.Length; i++)
             MakeCameraScreen(FindPart(root, screens[i]), interactables, feeds[i]);
 
-        // ---- Énigme 2 (boîtier) : plan électrique rangé dans la baie serveurs, glissé derrière la vitre (transparente).
-        //      Toucher n'importe quelle partie de la baie l'ouvre. ----
-        var glass = PartBounds(root, "BaieServeurs_Vitre");
-        var servers = PartBounds(root, "BaieServeurs_Serveurs");
-        var planSize = new Vector2(0.21f, 0.297f);
-        MakeSheet("Plan_Electrique_Feuille", interactables,
-            new Vector3(servers.center.x, servers.max.y - 0.05f - planSize.y / 2f, (glass.max.z + servers.min.z) / 2f),
-            Quaternion.Euler(0f, 180f, 0f), planSize, "PLAN\nÉLECTRIQUE", 0.004f);
-        MakePartsClickable(root, "Plan électrique", "plan", "BaieServeurs_Chassis", "BaieServeurs_Serveurs", "BaieServeurs_Vitre");
-
-        // ---- Énigme 3 (coffre) : toucher le casier fait apparaître la note du coffre ----
-        MakePartsClickable(root, "Casier", "cipher", "Casier", "Casier_Porte_Gauche", "Casier_Porte_Droite", "Casier_Papiers", "Casier_Classeurs");
-
-        // ---- Énigme 4 (synchro) : la commande de coupure sur l'établi ----
-        MakePartsClickable(root, "Alimentation", "power", "Commande_Coupure");
+        // ---- Fils : le manuel de l'armoire électrique, pris en main (HeldItemViewer, objet 0) ----
+        MakeHoldable(root, "Prendre le manuel", 0, "Camionnette_Manuel");
+        // ---- Coffre : la feuille tachée (2 symboles sur 3), pris en main (objet 1) ----
+        // Rangée dans le casier, derrière sa porte : tout le casier est touchable, sinon on ne peut pas viser la feuille
+        MakeHoldable(root, "Prendre la feuille", 1, "Camionnette_Papier_Coffre",
+                     "Casier", "Casier_Porte_Gauche", "Casier_Porte_Droite", "Casier_Papiers", "Casier_Classeurs");
+        // ---- Alarme : l'ordinateur (saisie du code de coupure) et le bouton rouge de l'établi ----
+        MakePartsClickable(root, "Ordinateur", "ordi", "Commande_Ordinateur");
+        MakePartsClickable(root, "Bouton rouge", "", "Commande_Coupure");
+        var redButton = FindPart(root, "Commande_Coupure").gameObject;
+        var press = redButton.AddComponent<PuzzleTrigger>();
+        press.action = PuzzleTrigger.Action.RedButton;
+        UnityEventTools.AddPersistentListener(redButton.GetComponent<InteractableObject>().onInteracted, press.Fire);
 
         // Support assis sur la chaise pivotante (tête sur l'axe de pivot du modèle), regard sur l'écran des tableaux.
         swivelChair = FindPart(root, "Chaise_Bureau");
-        supportEye = new Vector3(swivelChair.position.x, 1.35f, swivelChair.position.z); // au-dessus du dossier (1,12 m)
-        supportLook = Quaternion.LookRotation(PartBounds(root, screens[0]).center - supportEye);
+        var eye = new Vector3(swivelChair.position.x, 1.35f, swivelChair.position.z); // au-dessus du dossier (1,12 m)
+        var look = PartBounds(root, screens[0]).center - eye;
+
+        // Retour à la place de stationnement ; le regard du Support suit.
+        root.SetPositionAndRotation(parked.GetColumn(3), parked.rotation);
+        supportEye = oldFrame.MultiplyPoint3x4(eye);
+        supportLook = Quaternion.LookRotation(oldFrame.MultiplyVector(look));
+    }
+
+    // Tenue identique à Mini_Infiltre de la carte (barbe et cheveux 02, pantalon, chemise 02).
+    const string AvatarPrefabPath = "Assets/Mini Simple Characters Demo/Prefabs/mini simple demo_02.prefab";
+    const string AvatarClipsPath = "Assets/Mini Simple Characters Demo/Models/Animations/mini simple characters animations.fbx";
+
+    /// <summary>
+    /// Corps de l'Infiltré pour les caméras de surveillance : hors du rig (désactivé chez le Support), sur le layer
+    /// CameraOnly (sa propre caméra ne le voit pas), positionné et animé par InfiltreAvatar.
+    /// </summary>
+    static void MakeInfiltreAvatar(Transform rig, int camOnlyLayer)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AvatarPrefabPath);
+        if (prefab == null) throw new System.Exception("[GameSceneBuilder] Personnage introuvable : " + AvatarPrefabPath);
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        go.name = "Avatar_Infiltre";
+        go.transform.SetPositionAndRotation(rig.position, rig.rotation);
+        go.transform.localScale = Vector3.one * 1.15f; // 1,55 m d'origine : à la taille de la capsule du joueur (1,8 m)
+        // Matériaux du pack écrits pour le pipeline intégré (Standard) : magenta sous URP. Copie en URP/Lit, même texture.
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++) mats[i] = EnsureUrpCopy(mats[i]);
+            r.sharedMaterials = mats;
+        }
+        if (camOnlyLayer >= 0)
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = camOnlyLayer;
+
+        var animator = go.GetComponent<Animator>();
+        animator.runtimeAnimatorController = EnsureAvatarController();
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate; // vu seulement à travers des RenderTextures
+        var avatar = go.AddComponent<InfiltreAvatar>();
+        SetRef(avatar, "source", rig);
+        SetRef(avatar, "animator", animator);
+    }
+
+    /// <summary>Copie URP/Lit (sauvée dans Assets/Generated) d'un matériau Standard : texture et couleur conservées.</summary>
+    static Material EnsureUrpCopy(Material source)
+    {
+        if (source == null || source.shader.name.StartsWith("Universal Render Pipeline")) return source;
+        string path = "Assets/Generated/URP_" + source.name.Replace(' ', '_') + ".mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        mat.SetTexture("_BaseMap", source.mainTexture);
+        mat.SetColor("_BaseColor", source.color);
+        mat.SetFloat("_Smoothness", 0.2f);
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    /// <summary>Contrôleur repos / marche / course piloté par la vitesse au sol (« Vitesse », m/s ; le joueur va à 3 m/s).</summary>
+    static RuntimeAnimatorController EnsureAvatarController()
+    {
+        const string path = "Assets/Generated/Avatar_Infiltre.controller";
+        AssetDatabase.DeleteAsset(path);
+        var clips = new List<AnimationClip>();
+        foreach (var a in AssetDatabase.LoadAllAssetsAtPath(AvatarClipsPath))
+            if (a is AnimationClip c && !c.name.StartsWith("__preview")) clips.Add(c);
+        AnimationClip Clip(string n) =>
+            clips.Find(c => c.name.EndsWith("|" + n)) ?? throw new System.Exception("[GameSceneBuilder] Animation introuvable : " + n);
+
+        var ctrl = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(path);
+        ctrl.AddParameter("Vitesse", AnimatorControllerParameterType.Float);
+        ctrl.CreateBlendTreeInController("Deplacement", out var tree, 0);
+        tree.blendParameter = "Vitesse";
+        tree.useAutomaticThresholds = false;
+        tree.AddChild(Clip("Idle"), 0f);
+        tree.AddChild(Clip("Walk"), 2.5f);
+        tree.AddChild(Clip("Run"), 5f);
+        return ctrl;
     }
 
     [MenuItem("Le Casse/Construire les scènes")]
@@ -1530,6 +2077,7 @@ public static class GameSceneBuilder
         lobby.joinNameInput = joinName; lobby.joinCodeInput = joinCode; lobby.joinStatusText = joinStatus;
         lobby.createNameInput = createName; lobby.createdCodeText = codeText; lobby.createStatusText = createStatus;
         lobby.connectionStatusText = connectionStatus;
+        lobby.introFont = displayFont;
 
         var screens = screensRoot.AddComponent<LobbyScreens>();
         screens.screens = new[]
@@ -1560,7 +2108,7 @@ public static class GameSceneBuilder
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
         RenderSettings.fogColor = ColorVoid;
-        RenderSettings.fogStartDistance = 34f; // la banque fait jusqu'à ~36 m de diagonale (emprise 30x20)
+        RenderSettings.fogStartDistance = 34f; // la banque fait jusqu'à ~39 m de diagonale (emprise 30x25) ; au-delà, le quartier se perd dans le brouillard
         RenderSettings.fogEndDistance = 58f; // s'estompe juste avant le far clip des caméras (60 m)
         RenderSettings.ambientMode = AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.22f, 0.21f, 0.24f);
@@ -1569,14 +2117,13 @@ public static class GameSceneBuilder
         es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
 
         var env = new GameObject("Environment");
-        var interactables = new GameObject("Interactables");
         int camOnlyLayer = LayerMask.NameToLayer("CameraOnly");
 
-        // ================= BANQUE (Joueur A) — agence bancaire sur 2 niveaux, générée depuis banque_unity_spec.json =================
+        // ================= BANQUE (Joueur A) — carte complète Blender : banque sur 2 niveaux + quartier =================
         var feeds = BuildBanque(env.transform, camOnlyLayer, out Vector3 spawnPoint, out Quaternion spawnRotation);
 
-        // ================= CAMIONNETTE (Joueur B) — à 100 m sur X, modèle Blender Camionnette.glb =================
-        BuildCamionnette(env.transform, interactables.transform, feeds, out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair);
+        // ================= CAMIONNETTE (Joueur B) — garée dans la rue de la carte =================
+        BuildCamionnette(env.transform.Find("Banque"), feeds, out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair);
 
         // ================= RIG A : Infiltré =================
         var rigA = new GameObject("RigInfiltre", typeof(CharacterController));
@@ -1589,12 +2136,13 @@ public static class GameSceneBuilder
         camA.transform.SetParent(pivotA.transform, false);
         camA.tag = "MainCamera";
         var camAComp = camA.GetComponent<Camera>();
-        camAComp.farClipPlane = 60f; // les salles sont à 100 m l'une de l'autre : on ne doit pas voir l'autre depuis ici
+        camAComp.farClipPlane = 60f; // au-delà, le quartier est noyé dans le brouillard
         if (camOnlyLayer >= 0) camAComp.cullingMask = ~(1 << camOnlyLayer); // ne voit pas les marqueurs réservés aux caméras de surveillance
         camAComp.clearFlags = CameraClearFlags.SolidColor;
         camAComp.backgroundColor = ColorVoid; // se fond avec le brouillard au-delà du far clip
         var fps = rigA.AddComponent<FirstPersonPlayerController>();
         var xhair = rigA.AddComponent<CrosshairInteractor>();
+        MakeInfiltreAvatar(rigA.transform, camOnlyLayer);
 
         var hudA = MakeCanvas("HUD_Infiltre", rigA.transform, 10);
         var joy = MakeJoystick(hudA.transform);
@@ -1610,27 +2158,34 @@ public static class GameSceneBuilder
         SetRef(xhair, "interactLabel", interactLabel);
 
         // Panneaux de A
-        var pWire = MakePanel(hudA.transform, "wire", "BOÎTIER ÉLECTRIQUE");
-        MakeLive(pWire.transform, "LCD", LiveText.Source.WireCode, "ÉCRAN LCD :\nERREUR {0}\n\nDécrivez le code à votre partenaire.\nIl a le plan : il vous dit quel fil couper.", 46, half, new Vector2(0, 200), new Vector2(1500, 400));
-        MakeButton(pWire.transform, "Rouge", "Fil ROUGE", half, new Vector2(-420, -160), new Vector2(360, 170), new Color(0.72f, 0.16f, 0.14f), PuzzleButton.Kind.CutWire, 0);
-        MakeButton(pWire.transform, "Bleu", "Fil BLEU", half, new Vector2(0, -160), new Vector2(360, 170), new Color(0.15f, 0.3f, 0.8f), PuzzleButton.Kind.CutWire, 1);
-        MakeButton(pWire.transform, "Vert", "Fil VERT", half, new Vector2(420, -160), new Vector2(360, 170), new Color(0.15f, 0.6f, 0.2f), PuzzleButton.Kind.CutWire, 2);
+        var pDigi = MakePanel(hudA.transform, "digicode", "DIGICODE — BUREAU DU DIRECTEUR");
+        var padOffice = MakeKeypad(pDigi.transform, KeypadPanel.Target.Office, new Vector2(0, 20));
+        padOffice.worldDisplay = digicodeScreen;
 
-        var pSafe = MakePanel(hudA.transform, "safe", "COFFRE-FORT");
-        MakeText(pSafe.transform, "Aide", "Entrez les 3 symboles dans l'ordre.\nVotre partenaire a la séquence.", 42, half, new Vector2(0, 300), new Vector2(1500, 160));
-        MakeLive(pSafe.transform, "Entree", LiveText.Source.SafeEntry, "{0}", 56, half, new Vector2(0, 150), new Vector2(1500, 100));
-        for (int s = 1; s <= 4; s++)
-            MakeButton(pSafe.transform, "Sym" + s, PuzzleManager.SymbolNames[s], half, new Vector2(-600 + (s - 1) * 400, -40), new Vector2(360, 170), ColorNeutral, PuzzleButton.Kind.SafeSymbol, s);
-        MakeButton(pSafe.transform, "Effacer", "Effacer", half, new Vector2(0, -260), new Vector2(360, 120), ColorDanger, PuzzleButton.Kind.SafeClear, 0);
+        // Coffre : pas de fond, on voit la porte en Mode Inspection ; commandes de la molette en bas, à droite du joystick
+        var pSafe = new GameObject("Panel_safe", typeof(RectTransform));
+        pSafe.transform.SetParent(hudA.transform, false);
+        StretchFull((RectTransform)pSafe.transform);
+        pSafe.SetActive(false);
+        var bottom = new Vector2(0.5f, 0f);
+        MakeLive(pSafe.transform, "Progression", LiveText.Source.SafeProgress, "Symboles validés :  {0}", 46, new Vector2(0.5f, 1f), new Vector2(0, -270), new Vector2(1200, 80));
+        MakeButton(pSafe.transform, "Gauche", "‹  Tourner", bottom, new Vector2(-110, 150), new Vector2(300, 170), ColorNeutral, PuzzleButton.Kind.DialLeft, 0);
+        MakeButton(pSafe.transform, "Droite", "Tourner  ›", bottom, new Vector2(210, 150), new Vector2(300, 170), ColorNeutral, PuzzleButton.Kind.DialRight, 0);
+        MakeButton(pSafe.transform, "Valider", "VALIDER LE SYMBOLE", bottom, new Vector2(640, 150), new Vector2(500, 170), ColorAccent, PuzzleButton.Kind.DialValidate, 0);
+        MakeButton(pSafe.transform, "Quitter", "Quitter", bottom, new Vector2(640, 340), new Vector2(300, 110), ColorNeutral, PuzzleButton.Kind.Close, 0);
 
-        var pLever = Hold(hudA.transform, "lever", "LEVIER", "Maintenez le levier enfoncé pendant que votre partenaire coupe l'alimentation.\nLes deux actions doivent avoir lieu en même temps.", "MAINTENIR LE LEVIER", PuzzleButton.Kind.LeverHold);
+        var pInspect = new GameObject("Panel_inspect", typeof(RectTransform));
+        pInspect.transform.SetParent(hudA.transform, false);
+        StretchFull((RectTransform)pInspect.transform);
+        pInspect.SetActive(false);
+        MakeButton(pInspect.transform, "BoutonQuitter", "Quitter", bottom, new Vector2(0, 110), new Vector2(300, 110), ColorNeutral, PuzzleButton.Kind.Close, 0);
 
         var panelsA = hudA.gameObject.AddComponent<PuzzlePanels>();
         panelsA.panels = new[]
         {
-            new PuzzlePanels.Entry { id = "wire", panel = pWire },
+            new PuzzlePanels.Entry { id = "digicode", panel = pDigi },
             new PuzzlePanels.Entry { id = "safe", panel = pSafe },
-            new PuzzlePanels.Entry { id = "lever", panel = pLever },
+            new PuzzlePanels.Entry { id = "inspect", panel = pInspect },
         };
 
         rigA.SetActive(false);
@@ -1643,7 +2198,7 @@ public static class GameSceneBuilder
         camB.transform.SetParent(rigB.transform, false);
         camB.tag = "MainCamera";
         var camBComp = camB.GetComponent<Camera>();
-        camBComp.farClipPlane = 60f; // idem : ne pas voir la banque depuis la camionnette
+        camBComp.farClipPlane = 60f; // idem
         camBComp.clearFlags = CameraClearFlags.SolidColor;
         camBComp.backgroundColor = ColorVoid;
         var look = rigB.AddComponent<VanLookController>();
@@ -1663,24 +2218,44 @@ public static class GameSceneBuilder
 
         MakeButton(pCam.transform, "BoutonQuitter", "Quitter", new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(300, 110), ColorNeutral, PuzzleButton.Kind.Close, 0);
 
-        var pPlan = MakePanel(hudB.transform, "plan", "PLAN ÉLECTRIQUE");
-        MakeText(pPlan.transform, "Texte", "Code E-17  →  couper le fil ROUGE\nCode E-42  →  couper le fil BLEU\nCode E-63  →  couper le fil VERT\n\nDemandez à l'Infiltré quel code affiche l'écran du boîtier.", 50, half, new Vector2(0, 100), new Vector2(1500, 500));
+        // Document tenu en main : pas de fond, juste de quoi le reposer
+        var pHold = new GameObject("Panel_tenir", typeof(RectTransform));
+        pHold.transform.SetParent(hudB.transform, false);
+        StretchFull((RectTransform)pHold.transform);
+        pHold.SetActive(false);
+        MakeButton(pHold.transform, "BoutonReposer", "Reposer", new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(300, 110), ColorNeutral, PuzzleButton.Kind.Close, 0);
+        // Tourner les pages du manuel (affichés par HeldItemViewer seulement pour un livret)
+        var pageButtons = new GameObject("BoutonsPages", typeof(RectTransform));
+        pageButtons.transform.SetParent(pHold.transform, false);
+        StretchFull((RectTransform)pageButtons.transform);
+        MakeButton(pageButtons.transform, "PagePrecedente", "‹  Page", new Vector2(0.5f, 0), new Vector2(-360, 110), new Vector2(280, 110), ColorAccent, PuzzleButton.Kind.PagePrev, 0);
+        MakeButton(pageButtons.transform, "PageSuivante", "Page  ›", new Vector2(0.5f, 0), new Vector2(360, 110), new Vector2(280, 110), ColorAccent, PuzzleButton.Kind.PageNext, 0);
+        pageButtons.SetActive(false);
+        var manual = MakeHeldManual(camB.transform, FindPart(env.transform.Find("Banque"), "Camionnette_Manuel"));
+        var paper = MakeHeldPaper(camB.transform, FindPart(env.transform.Find("Banque"), "Camionnette_Papier_Coffre"));
 
-        var pCip = MakePanel(hudB.transform, "cipher", "ÉNIGME DU COFFRE");
-        MakeLive(pCip.transform, "Texte", LiveText.Source.SafeCipher, "Séquence : {0}\n\nClé des symboles :\n1 = LUNE     2 = SOLEIL\n3 = CLE     4 = ETOILE\n\nDictez les symboles dans l'ordre à l'Infiltré.", 50, half, new Vector2(0, 100), new Vector2(1500, 550));
-
-        var pPow = Hold(hudB.transform, "power", "COUPURE D'ALIMENTATION", "Maintenez le bouton enfoncé pendant que l'Infiltré maintient le levier.\nLes deux actions doivent avoir lieu en même temps.", "COUPER LE COURANT", PuzzleButton.Kind.PowerHold);
+        var pOrdi = MakePanel(hudB.transform, "ordi", "ORDINATEUR — COUPURE D'ALIMENTATION");
+        MakeKeypad(pOrdi.transform, KeypadPanel.Target.Breaker, new Vector2(0, 20));
 
         var panelsB = hudB.gameObject.AddComponent<PuzzlePanels>();
         panelsB.panels = new[]
         {
             new PuzzlePanels.Entry { id = "cameras", panel = pCam },
-            new PuzzlePanels.Entry { id = "plan", panel = pPlan },
-            new PuzzlePanels.Entry { id = "cipher", panel = pCip },
-            new PuzzlePanels.Entry { id = "power", panel = pPow },
+            new PuzzlePanels.Entry { id = "tenir", panel = pHold },
+            new PuzzlePanels.Entry { id = "ordi", panel = pOrdi },
         };
 
         rigB.SetActive(false);
+
+        // ================= Sortie : derrière la camionnette, avec le diamant =================
+        var exitRenderer = FindPart(env.transform.Find("Banque"), "Zone_Sortie").GetComponent<Renderer>();
+        exitRenderer.enabled = true; // bornes lues renderer actif
+        var exitBounds = exitRenderer.bounds;
+        exitRenderer.enabled = false;
+        exitBounds.Expand(new Vector3(0.6f, 4f, 0.6f)); // plan à plat : on lui donne de la hauteur
+        var exitZone = exitRenderer.gameObject.AddComponent<ExitZone>();
+        exitZone.infiltre = rigA.transform;
+        exitZone.zone = exitBounds;
 
         // ================= Managers =================
         var managersGame = new GameObject("_Managers");
@@ -1700,6 +2275,13 @@ public static class GameSceneBuilder
 
         // Partagé entre les deux rôles (et non un par rig) pour rester correct même en test local
         // avec Changer de rôle : détermine la caméra/les comportements à figer selon le rôle actuel.
+        var heldGo = new GameObject("HeldItemViewer"); heldGo.transform.SetParent(managersGame.transform, false);
+        var held = heldGo.AddComponent<HeldItemViewer>();
+        SetRef(held, "viewCamera", camBComp);
+        SetRefArray(held, "items", new Object[] { manual, paper });
+        SetRefArray(held, "disableWhileHolding", new Object[] { look });
+        SetRef(held, "pageButtons", pageButtons);
+
         var inspectionGo = new GameObject("InspectionController"); inspectionGo.transform.SetParent(managersGame.transform, false);
         var inspection = inspectionGo.AddComponent<InspectionController>();
         SetRef(inspection, "infiltreCamera", camA.transform);
@@ -1714,6 +2296,10 @@ public static class GameSceneBuilder
         var toast = MakeLive(ui.transform, "Toast", LiveText.Source.Toast, "{0}", 48, new Vector2(0.5f, 0), new Vector2(0, 250), new Vector2(1500, 100));
         toast.GetComponent<Text>().color = new Color(1f, 0.82f, 0.35f);
         toast.GetComponent<Text>().fontStyle = FontStyle.Bold;
+        // Seulement pendant la coupure de courant : la fenêtre pour abaisser le levier
+        var powerCut = MakeLive(ui.transform, "Coupure", LiveText.Source.PowerCut, "{0}", 48, new Vector2(0.5f, 1), new Vector2(0, -160), new Vector2(1000, 80));
+        powerCut.GetComponent<Text>().color = ColorDanger;
+        powerCut.GetComponent<Text>().fontStyle = FontStyle.Bold;
         MakeButton(ui.transform, "ChangerRole", "Changer de rôle", new Vector2(0, 1), new Vector2(220, -70), new Vector2(380, 100), ColorInfo, PuzzleButton.Kind.SwitchRole, 0);
         AddChatUI(ui.transform); // sur UI_Partage (ordre de tri 20) : reste au-dessus des panneaux d'énigme des HUD (10)
 

@@ -15,6 +15,7 @@ public class LobbyButton : MonoBehaviour
 
     void Click()
     {
+        SfxManager.Play("clic");
         switch (kind)
         {
             case Kind.OpenScreen:

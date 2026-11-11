@@ -51,6 +51,7 @@ public class CrosshairInteractor : MonoBehaviour
     void OnInteractPressed()
     {
         if (current == null) return;
+        SfxManager.Play("clic");
         current.Interact();
         SetTarget(null);
     }

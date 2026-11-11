@@ -5,7 +5,7 @@ using UnityEngine.UI;
 [RequireComponent(typeof(Text))]
 public class LiveText : MonoBehaviour
 {
-    public enum Source { Timer, Status, Toast, SafeEntry, WireCode, PaintingHint, SafeCipher }
+    public enum Source { Timer, Toast, PowerCut, SafeProgress, SafePaper }
 
     public Source source;
     [TextArea] public string format = "{0}";
@@ -22,12 +22,10 @@ public class LiveText : MonoBehaviour
         string value = source switch
         {
             Source.Timer => pm.TimerText,
-            Source.Status => pm.StatusText,
             Source.Toast => pm.ToastText,
-            Source.SafeEntry => pm.SafeEntryText,
-            Source.WireCode => pm.WireCodeText,
-            Source.PaintingHint => pm.PaintingHintText,
-            Source.SafeCipher => pm.SafeCipherText,
+            Source.PowerCut => pm.PowerCutText,
+            Source.SafeProgress => pm.SafeProgressText,
+            Source.SafePaper => pm.SafePaperText,
             _ => ""
         };
         label.text = string.Format(format, value);
