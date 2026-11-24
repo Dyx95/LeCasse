@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Casse — Administration</title>
+<style>
+  :root { --fond:#0b0b0c; --carte:#151210; --texte:#f2ead9; --doux:#b3a585; --ligne:#2e2a24; --or:#c9a24b; --rouge:#e0332f; --teal:#4fb6ac; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fond); color:var(--texte); font:16px/1.45 system-ui, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { color:var(--or); font-family:Georgia, serif; margin:0 0 4px; }
+  h2 { font-size:20px; margin:32px 0 12px; }
+  .doux { color:var(--doux); }
+  .grille { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:12px; padding:16px; }
+  .chiffre { font:600 32px/1.1 ui-monospace, monospace; color:var(--or); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--ligne); }
+  th { color:var(--doux); font-weight:600; }
+  .defile { overflow-x:auto; }
+  input, select { background:#0f0d0b; color:var(--texte); border:1px solid var(--ligne); border-radius:8px; padding:8px; font:inherit; width:100%; }
+  input[type=number] { width:100px; }
+  label { display:block; margin:8px 0 4px; color:var(--doux); }
+  button { background:var(--or); color:#14110c; border:0; border-radius:8px; padding:10px 18px; font:600 16px system-ui, sans-serif; cursor:pointer; }
+  button.secondaire { background:transparent; color:var(--texte); border:1px solid var(--ligne); }
+  .ligne { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:16px; }
+  #etat { min-height:24px; }
+  .ok { color:var(--teal); } .ko { color:var(--rouge); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Le Casse</h1>
+  <p class="doux">Administration du serveur de données : statistiques des parties et configuration envoyée au jeu au lancement.</p>
+
+  <h2>Statistiques</h2>
+  <div class="grille" id="stats"></div>
+  <h2>Dernières parties</h2>
+  <div class="carte defile">
+    <table>
+      <thead><tr><th>Date</th><th>Résultat</th><th>Niveau</th><th>Temps restant</th><th>Erreurs</th><th>Étapes</th><th>Badges</th></tr></thead>
+      <tbody id="parties"></tbody>
+    </table>
+  </div>
+
+  <h2>Configuration du jeu</h2>
+  <div class="carte">
+    <label for="difficulte">Niveau actif (appliqué aux prochaines parties)</label>
+    <select id="difficulte"></select>
+
+    <h2 style="margin-top:24px;">Niveaux</h2>
+    <div class="defile">
+      <table>
+        <thead><tr><th>Id</th><th>Nom</th><th>Chrono (s)</th><th>Pénalité (s)</th><th>Coupure (s)</th></tr></thead>
+        <tbody id="niveaux"></tbody>
+      </table>
+    </div>
+
+    <h2>Messages affichés aux joueurs</h2>
+    <div id="messages"></div>
+
+    <label for="jeton">Jeton d'administration</label>
+    <input id="jeton" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN du serveur">
+
+    <div class="ligne">
+      <button id="enregistrer">Enregistrer la configuration</button>
+      <button id="recharger" class="secondaire">Recharger</button>
+      <span id="etat"></span>
+    </div>
+    <p class="doux">Les badges se modifient dans <code>data/config.json</code> (le serveur valide le fichier au démarrage).</p>
+  </div>
+</main>
+
+<script>
+const ETIQUETTES = { bureau: 'Bureau déverrouillé', electricite: 'Électricité coupée', alarme: 'Alarme désactivée', coffre: 'Coffre ouvert', diamant: 'Diamant récupéré' };
+let config = null;
+
+const $ = id => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
+const minutes = s => s == null ? '—' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function etat(message, ok) { $('etat').textContent = message; $('etat').className = ok ? 'ok' : 'ko'; }
+
+async function chargerStats() {
+  const s = await (await fetch('/api/stats')).json();
+  const cartes = [
+    ['Parties jouées', s.parties],
+    ['Victoires', s.tauxVictoire == null ? '—' : `${s.victoires} (${s.tauxVictoire}\u00a0%)`],
+    ['Meilleur temps restant', minutes(s.meilleurTempsRestantSec)],
+    ['Erreurs en moyenne', s.moyenneErreurs ?? '—'],
+    ['Durée moyenne', minutes(s.dureeMoyenneSec == null ? null : Math.round(s.dureeMoyenneSec))],
+  ];
+  $('stats').replaceChildren(...cartes.map(([titre, valeur]) => {
+    const c = el('div'); c.className = 'carte';
+    const v = el('div', valeur); v.className = 'chiffre';
+    c.append(v, el('div', titre));
+    return c;
+  }));
+
+  $('parties').replaceChildren(...s.dernieres.map(p => {
+    const tr = el('tr');
+    [new Date(p.date).toLocaleString('fr-FR'), p.resultat === 'victoire' ? 'Victoire' : 'Défaite', p.difficulte,
+     minutes(p.tempsRestantSec), p.erreurs, `${p.etapes}/5`, (p.badges || []).map(b => b.nom).join(', ') || '—']
+      .forEach(v => tr.append(el('td', v)));
+    return tr;
+  }));
+  if (!s.dernieres.length) { const tr = el('tr'); const td = el('td', 'Aucune partie enregistrée.'); td.colSpan = 7; tr.append(td); $('parties').append(tr); }
+}
+
+function afficherConfig() {
+  $('difficulte').replaceChildren(...config.niveaux.map(n => {
+    const o = el('option', `${n.nom} (${minutes(n.chronoSec)})`); o.value = n.id; o.selected = n.id === config.difficulte; return o;
+  }));
+
+  $('niveaux').replaceChildren(...config.niveaux.map((n, i) => {
+    const tr = el('tr');
+    tr.append(el('td', n.id));
+    const champ = (cle, type) => {
+      const td = el('td'); const input = el('input'); input.type = type; input.value = n[cle];
+      input.addEventListener('input', () => { config.niveaux[i][cle] = type === 'number' ? Number(input.value) : input.value; });
+      td.append(input); return td;
+    };
+    tr.append(champ('nom', 'text'), champ('chronoSec', 'number'), champ('penaliteSec', 'number'), champ('coupureSec', 'number'));
+    return tr;
+  }));
+
+  $('messages').replaceChildren(...Object.keys(ETIQUETTES).flatMap(cle => {
+    const label = el('label', ETIQUETTES[cle]); label.htmlFor = `msg-${cle}`;
+    const input = el('input'); input.id = `msg-${cle}`; input.value = config.messages[cle] || ''; input.maxLength = 120;
+    input.addEventListener('input', () => { config.messages[cle] = input.value; });
+    return [label, input];
+  }));
+}
+
+async function chargerConfig() {
+  config = await (await fetch('/api/admin/config')).json();
+  afficherConfig();
+}
+
+$('difficulte').addEventListener('change', e => { config.difficulte = e.target.value; });
+$('recharger').addEventListener('click', () => { chargerConfig(); chargerStats(); etat('', true); });
+$('enregistrer').addEventListener('click', async () => {
+  const jeton = $('jeton').value;
+  try { sessionStorage.setItem('jeton', jeton); } catch {}
+  const r = await fetch('/api/admin/config', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': jeton }, body: JSON.stringify(config),
+  });
+  const body = await r.json();
+  if (r.ok) { config = body; afficherConfig(); etat(`Configuration v${body.version} enregistrée.`, true); }
+  else etat(body.erreurs ? body.erreurs.join(' ') : body.erreur, false);
+});
+
+try { $('jeton').value = sessionStorage.getItem('jeton') || ''; } catch {}
+chargerConfig();
+chargerStats();
+setInterval(chargerStats, 5000); // la démo montre les parties qui arrivent sans recharger
+</script>
+</body>
+</html>

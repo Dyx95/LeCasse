@@ -28,5 +28,8 @@ public class EndScreen : MonoBehaviour
                 label.text = "TEMPS ÉCOULÉ\nLa police est arrivée...";
                 break;
         }
+        // Réponse du serveur de données (badges), en plus petit pour tenir sous le résultat
+        if (pm.State != PuzzleManager.GameState.Aborted && pm.BadgesText.Length > 0)
+            label.text += $"\n<size=40>{pm.BadgesText}</size>";
     }
 }

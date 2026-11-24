@@ -34,6 +34,7 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
 
     public static PuzzleManager Instance { get; private set; }
 
+    // Remplacés au démarrage par le niveau reçu du serveur de données (ServeurCasse)
     [SerializeField] float totalTime = 900f;
     [SerializeField] float wrongPenalty = 20f;
     [SerializeField] float powerCutDuration = 12f;
@@ -73,6 +74,14 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     float nextSnapshot, nextExitSend;
     bool dirty;
 
+    // ---- Serveur de données ----
+    ServeurCasse.Config config;         // figée au début de la partie
+    string levelName = "";              // nom du niveau, envoyé aux clients pour l'annonce de début
+    int errors;                         // envoyé au serveur avec le résultat
+    float startedAt;
+    bool resultSent;
+    string badgesText = "";             // réponse du serveur, affichée sur l'écran de fin
+
     public GameState State { get; private set; } = GameState.Playing;
     public float TimeLeft { get; private set; }
     public string AbortReason { get; private set; } = "";
@@ -98,8 +107,18 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     void Awake()
     {
         Instance = this;
+        // Seule la config du master compte : il tient le chrono et décide des pénalités et des messages.
+        config = ServeurCasse.Actuelle;
+        totalTime = config.niveau.chronoSec;
+        wrongPenalty = config.niveau.penaliteSec;
+        powerCutDuration = config.niveau.coupureSec;
         TimeLeft = totalTime;
-        if (Authority) Draw();
+        startedAt = Time.time;
+        if (Authority)
+        {
+            levelName = config.niveau.nom;
+            Draw();
+        }
     }
 
     void OnEnable() => PhotonNetwork.AddCallbackTarget(this);
@@ -109,6 +128,22 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     {
         if (InventoryManager.Instance != null)
             InventoryManager.Instance.OnItemAdded += OnItemAdded;
+        if (Authority) AnnounceLevel();
+    }
+
+    /// <summary>Annonce locale (pas un toast d'énigme : le SfxManager ne doit pas jouer de son d'erreur).</summary>
+    void AnnounceLevel()
+    {
+        string text = $"Niveau {levelName}";
+        // Seul le master sait d'où vient la config qui s'applique (le Support reçoit juste le nom du niveau).
+        if (Authority)
+            text += ServeurCasse.Provenance switch
+            {
+                ServeurCasse.Origine.Serveur => " · config du serveur",
+                ServeurCasse.Origine.CopieLocale => " · serveur injoignable, dernière config reçue",
+                _ => " · serveur injoignable, config par défaut",
+            };
+        ShowLocal(text, 5f);
     }
 
     void OnDestroy()
@@ -201,10 +236,10 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
     }
 
     /// <summary>Message affiché seulement chez ce joueur (porte verrouillée, rappel).</summary>
-    public void ShowLocal(string message)
+    public void ShowLocal(string message, float duration = 3f)
     {
         toast = message;
-        toastUntil = Time.time + 3f;
+        toastUntil = Time.time + duration;
     }
 
     /// <summary>Interrompt la partie (partenaire parti, connexion perdue).</summary>
@@ -231,14 +266,14 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
 
             case Act.OfficeCode:
                 if (solved[StepOffice]) return;
-                if (param == officeCode) Solve(StepOffice, "Bureau du directeur déverrouillé !");
+                if (param == officeCode) Solve(StepOffice, config.messages.bureau);
                 else Penalty("Code refusé !");
                 break;
 
             case Act.Wire:
                 if (solved[StepPower] || (wiresCut & (1 << param)) != 0) return;
                 wiresCut |= 1 << param;
-                if (param == CorrectWire()) Solve(StepPower, "Électricité coupée : caméras et sécurité hors service !");
+                if (param == CorrectWire()) Solve(StepPower, config.messages.electricite);
                 else Penalty("Mauvais fil !");
                 break;
 
@@ -255,7 +290,7 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
 
             case Act.Lever:
                 if (solved[StepAlarm]) return;
-                if (PowerCutActive) Solve(StepAlarm, "Alarme désactivée !");
+                if (PowerCutActive) Solve(StepAlarm, config.messages.alarme);
                 else Alarm("Alarme ! Le courant n'était pas coupé.");
                 break;
 
@@ -273,13 +308,13 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
                 bool ok = true;
                 for (int i = 0; i < safeCode.Length; i++) ok &= safeEntry[i] == safeCode[i];
                 safeEntry.Clear();
-                if (ok) Solve(StepSafe, "Le coffre s'ouvre !");
+                if (ok) Solve(StepSafe, config.messages.coffre);
                 else Penalty("Mauvaise combinaison !");
                 break;
 
             case Act.Diamond:
                 if (!solved[StepSafe] || solved[StepDiamond]) return;
-                Solve(StepDiamond, "Diamant récupéré ! Rejoignez la camionnette !");
+                Solve(StepDiamond, config.messages.diamant);
                 break;
 
             case Act.Exit:
@@ -325,6 +360,7 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
 
     void Penalty(string message)
     {
+        errors++;
         TimeLeft -= wrongPenalty;
         ShowToast($"{message} -{wrongPenalty:0} s");
         if (TimeLeft <= 0f) EndGame(GameState.Lost);
@@ -341,6 +377,30 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
         if (result == GameState.Lost) TimeLeft = 0f;
         State = result;
         dirty = true;
+        SendResult();
+    }
+
+    /// <summary>Le master enregistre la partie sur le serveur ; les badges reviennent aux deux joueurs via l'état.</summary>
+    void SendResult()
+    {
+        if (!Authority || resultSent) return;
+        resultSent = true;
+        badgesText = "Enregistrement du résultat…";
+        var partie = new ServeurCasse.Partie
+        {
+            resultat = State == GameState.Won ? "victoire" : "defaite",
+            difficulte = config.niveau.id,
+            tempsRestantSec = Mathf.Max(0, Mathf.FloorToInt(TimeLeft)),
+            dureeSec = Mathf.Max(0, Mathf.RoundToInt(Time.time - startedAt)),
+            erreurs = errors,
+            etapes = SolvedCount,
+            reseau = Networked,
+        };
+        ServeurCasse.SendResult(partie, text =>
+        {
+            badgesText = text;
+            dirty = true;
+        });
     }
 
     void ShowToast(string message)
@@ -389,6 +449,7 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
         {
             mask, TimeLeft, (int)State, safeEntry.Count, toast, toastSeq,
             paintingsRemoved, wiresCut, breakerArmed, PowerCutRemaining, alarmSeq, SetupArray(),
+            badgesText, levelName,
         };
         PhotonNetwork.RaiseEvent(EvState, data,
             new RaiseEventOptions { Receivers = ReceiverGroup.Others }, SendOptions.SendReliable);
@@ -439,6 +500,15 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
         powerReceivedAt = Time.time;
         alarmSeq = (int)d[10];
         ReadSetup((int[])d[11]);
+        badgesText = (string)d[12];
+
+        // Premier état reçu : le Support découvre le niveau choisi sur le serveur
+        string level = (string)d[13];
+        if (levelName.Length == 0 && level.Length > 0)
+        {
+            levelName = level;
+            AnnounceLevel();
+        }
     }
 
     // ---------- Lecture de l'état (visuels, interface) ----------
@@ -456,6 +526,9 @@ public class PuzzleManager : MonoBehaviour, IOnEventCallback
 
     float PowerCutRemaining => Authority ? Mathf.Max(0f, powerUntil - Time.time) : Mathf.Max(0f, powerRemaining - (Time.time - powerReceivedAt));
     public bool PowerCutActive => !solved[StepAlarm] && PowerCutRemaining > 0f;
+
+    /// <summary>Badges débloqués (réponse du serveur), affichés sur l'écran de fin.</summary>
+    public string BadgesText => badgesText;
 
     public string TimerText => $"{(int)(TimeLeft / 60):00}:{(int)(TimeLeft % 60):00}";
     public string ToastText => Time.time < toastUntil ? toast : "";

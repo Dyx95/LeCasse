@@ -1787,6 +1787,8 @@ public static class GameSceneBuilder
         bodyFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/OpenSans-Regular.ttf");
         bodyBoldFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/OpenSans-Bold.ttf");
         EnsureLayer("CameraOnly"); // marqueurs visibles seulement par les caméras de surveillance
+        // Serveur de données joignable en http:// sur le réseau local pendant la démo (Android bloque le HTTP par défaut)
+        PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
         BuildGame();
         BuildLobby();
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity");

@@ -112,3 +112,7 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Résultats des parties enregistrés par le serveur de données (propres à chaque machine)
+Serveur/data/parties.json
+Serveur/data/*.tmp

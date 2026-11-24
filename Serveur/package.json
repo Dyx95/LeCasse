@@ -1,0 +1,14 @@
+{
+  "name": "le-casse-serveur",
+  "version": "1.0.0",
+  "description": "Serveur de données du jeu Le Casse : configuration des parties, résultats et badges.",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
