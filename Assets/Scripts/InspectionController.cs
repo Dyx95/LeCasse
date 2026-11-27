@@ -33,6 +33,8 @@ public class InspectionController : MonoBehaviour
     [SerializeField] float inspectNearClip = 0.02f;
 
     public bool IsActive { get; private set; }
+    /// <summary>Point de vue de l'inspection en cours (pour passer d'un écran de caméra à l'autre).</summary>
+    public Transform CurrentInspectPoint { get; private set; }
 
     Camera cameraComponent;
     float savedNearClip;
@@ -68,6 +70,7 @@ public class InspectionController : MonoBehaviour
         if (worldCamera == null) return;
 
         IsActive = true;
+        CurrentInspectPoint = inspectPoint;
 
         originalParent = worldCamera.parent;
         originalLocalPos = worldCamera.localPosition;
@@ -104,6 +107,7 @@ public class InspectionController : MonoBehaviour
     {
         if (!IsActive) return;
         IsActive = false;
+        CurrentInspectPoint = null;
 
         worldCamera.SetParent(originalParent, false);
         worldCamera.localPosition = originalLocalPos;

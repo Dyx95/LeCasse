@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Client du serveur de données du Casse (dossier Serveur/ du projet, Node.js).
@@ -37,7 +38,7 @@ public class ServeurCasse : MonoBehaviour
         public string electricite = "Électricité coupée : caméras et sécurité hors service !";
         public string alarme = "Alarme désactivée !";
         public string coffre = "Le coffre s'ouvre !";
-        public string diamant = "Diamant récupéré ! Rejoignez la camionnette !";
+        public string diamant = "Diamant récupéré ! Sortez de la banque !";
     }
 
     [Serializable]
@@ -76,6 +77,7 @@ public class ServeurCasse : MonoBehaviour
     const int TimeoutSec = 5;
     static string CachePath => Path.Combine(Application.persistentDataPath, "config_serveur.json");
     static ServeurCasse instance;
+    static bool lobbyHook;
 
     // Exécuté à chaque lancement (et à chaque Play dans l'éditeur, même sans rechargement de domaine).
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -96,6 +98,18 @@ public class ServeurCasse : MonoBehaviour
             instance = go.AddComponent<ServeurCasse>();
         }
         instance.StartCoroutine(instance.LoadConfig());
+
+        // Retélécharger à chaque retour au lobby : un niveau changé sur la page d'admin s'applique à la partie
+        // suivante sans relancer le jeu (la partie en cours garde sa config, figée par PuzzleManager).
+        // Abonnement unique : sans rechargement de domaine, il survit d'un Play à l'autre dans l'éditeur.
+        if (!lobbyHook)
+        {
+            lobbyHook = true;
+            SceneManager.sceneLoaded += (scene, _) =>
+            {
+                if (scene.name == "Lobby" && instance != null && Time.frameCount > 1) instance.StartCoroutine(instance.LoadConfig());
+            };
+        }
     }
 
     IEnumerator LoadConfig()

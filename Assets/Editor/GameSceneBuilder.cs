@@ -915,6 +915,32 @@ public static class GameSceneBuilder
         }
     }
 
+    /// <summary>
+    /// Bouton Zoomer de l'Infiltré sur `go` : vue de face du texte (PuzzleText3D, posé sur son plan), à une distance
+    /// qui fait tenir le plan dans l'écran. Les points de vue sont partagés si plusieurs objets montrent le même texte.
+    /// </summary>
+    static void AddZoomPoint(GameObject go, PuzzleText3D text, Transform bank, Renderer requireVisible)
+    {
+        var tr = text.transform;
+        var focus = tr.parent.Find(tr.name + "_Focus");
+        var view = tr.parent.Find(tr.name + "_Zoom");
+        if (focus == null)
+        {
+            focus = new GameObject(tr.name + "_Focus").transform;
+            focus.SetParent(tr.parent, false);
+            focus.position = tr.position;
+            view = new GameObject(tr.name + "_Zoom").transform;
+            view.SetParent(tr.parent, false);
+            // Texte vu depuis -forward (Label orienté LookRotation(-normale)) ; FOV 60° : plan sur ~2/3 de la hauteur
+            float extent = Mathf.Max(text.maxSize.x / 1.6f, text.maxSize.y) / 0.85f;
+            view.position = tr.position - tr.forward * Mathf.Max(0.12f, extent * 1.4f);
+        }
+        var zp = go.AddComponent<ZoomPoint>();
+        zp.inspectFrom = view;
+        zp.inspectTarget = focus;
+        zp.requireVisible = requireVisible;
+    }
+
     /// <summary>Point de focus (centre de l'objet) et point d'inspection placé devant, du côté de la normale donnée.</summary>
     static void MakeInspectPoints(Transform bank, string name, Bounds target, Vector3 normal, float distance, out Transform focus, out Transform inspect)
     {
@@ -1188,6 +1214,11 @@ public static class GameSceneBuilder
             var sheet = PlaneText(bank, "Tableau_Hall_" + roman[i] + "_Etiquette", logic, PuzzleText3D.Source.OfficeCode,
                                   b.center + n * 5f, new Color(0.1f, 0.1f, 0.14f));
             sheet.paintingIndex = i + 1;
+            // Bouton Zoomer une fois le tableau décroché (seulement derrière le bon : papier affiché)
+            var sheetPart = FindPart(bank, "Tableau_Hall_" + roman[i] + "_Etiquette").gameObject;
+            var sheetCol = sheetPart.AddComponent<BoxCollider>();
+            sheetCol.size = Vector3.Max(sheetCol.size, new Vector3(0.02f, 0.02f, 0.02f)); // plan sans épaisseur
+            AddZoomPoint(sheetPart, sheet, bank, sheetPart.GetComponent<Renderer>());
         }
 
         // ---- Bureau du directeur : digicode (panneau à pavé numérique) et post-it (symbole taché du coffre) ----
@@ -1272,8 +1303,11 @@ public static class GameSceneBuilder
             UnityEventTools.AddPersistentListener(go.GetComponent<InteractableObject>().onInteracted, pull.Fire);
         }
         var tag = PartBounds(bank, "Boitier_Desactivation_Etiquette");
-        PlaneText(bank, "Boitier_Desactivation_Etiquette", logic, PuzzleText3D.Source.BreakerCode,
+        var breakerText = PlaneText(bank, "Boitier_Desactivation_Etiquette", logic, PuzzleText3D.Source.BreakerCode,
                   tag.center + (tag.center - leverBox.center).normalized * 5f, new Color(0.1f, 0.1f, 0.12f));
+        // Code sur le flanc, petit : bouton Zoomer en visant le boîtier ou le levier (Interagir reste « Abaisser »)
+        foreach (var n in new[] { "Levier_Synchro", "SF_Levier_Support" })
+            AddZoomPoint(FindPart(bank, n).gameObject, breakerText, bank, null);
 
         // Petit coffre-fort de l'ancienne version, posé dans la chambre forte : il ferait doublon avec le grand coffre
         foreach (var n in new[] { "Coffre_Fort_Corps", "Coffre_Fort_Porte" })
@@ -1450,7 +1484,7 @@ public static class GameSceneBuilder
     /// Pose une dalle d'affichage sur un écran du modèle (face avant = +Z local de l'écran, vers la chaise) et y
     /// diffuse en continu le flux d'une caméra de surveillance. Toucher l'écran zoome dessus (Mode Inspection).
     /// </summary>
-    static void MakeCameraScreen(Transform screenPart, Transform parent, RenderTexture feed)
+    static Transform MakeCameraScreen(Transform screenPart, Transform parent, RenderTexture feed)
     {
         var b = screenPart.GetComponent<MeshFilter>().sharedMesh.bounds; // repère local de l'écran
         var size = new Vector2(b.size.x * 0.95f, b.size.y * 0.92f);
@@ -1476,6 +1510,7 @@ public static class GameSceneBuilder
         inspect.transform.SetParent(root.transform, false);
         inspect.transform.localPosition = new Vector3(0f, 0.02f, 0.4f);
         SetRef(root.GetComponent<InteractableObject>(), "inspectFrom", inspect.transform);
+        return root.transform;
     }
 
     /// <summary>Feuille de papier avec un titre, purement visuelle (face avant = +Z local).</summary>
@@ -1570,8 +1605,10 @@ public static class GameSceneBuilder
         var b = model.GetComponent<MeshFilter>().sharedMesh.bounds; // posé à plat : épaisseur = Y
         var book = root.AddComponent<HeldBook>();
         book.font = font;
-        book.coverMaterial = Mat(new Color(0.11f, 0.16f, 0.28f));
-        book.paperMaterial = Mat(new Color(0.95f, 0.93f, 0.86f));
+        // Non éclairé : tenu à 30 cm sous l'ampoule de la camionnette, un papier URP/Lit sature en blanc (texte illisible)
+        var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        book.coverMaterial = new Material(unlit) { color = new Color(0.11f, 0.16f, 0.28f) };
+        book.paperMaterial = new Material(unlit) { color = new Color(0.84f, 0.82f, 0.75f) };
         book.pageSize = new Vector2(b.size.x, b.size.z);
         book.thickness = b.size.y;
         root.SetActive(false);
@@ -1640,7 +1677,8 @@ public static class GameSceneBuilder
     /// coffre, ordinateur (code de coupure) et bouton rouge (Commande_Coupure).
     /// </summary>
     static void BuildCamionnette(Transform bank, RenderTexture[] feeds,
-                                 out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair)
+                                 out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair,
+                                 out Transform[] screenRoots)
     {
         // Camionnette garée dans la rue de la carte. Son intérieur est celui de l'ancien Camionnette.glb, tourné et
         // surélevé ; les placements ci-dessous sont écrits dans le repère de l'ancien modèle (sans rotation, à l'origine).
@@ -1667,8 +1705,9 @@ public static class GameSceneBuilder
         string[] screens = { "Ecran_Bas_2", "Ecran_Haut_1", "Ecran_Haut_2", "Ecran_Bas_3", "Ecran_Haut_3", "Ecran_Bas_1" };
         if (feeds.Length != screens.Length)
             throw new System.Exception($"[GameSceneBuilder] {feeds.Length} caméras pour {screens.Length} écrans dans la camionnette.");
+        screenRoots = new Transform[screens.Length];
         for (int i = 0; i < screens.Length; i++)
-            MakeCameraScreen(FindPart(root, screens[i]), interactables, feeds[i]);
+            screenRoots[i] = MakeCameraScreen(FindPart(root, screens[i]), interactables, feeds[i]);
 
         // ---- Fils : le manuel de l'armoire électrique, pris en main (HeldItemViewer, objet 0) ----
         MakeHoldable(root, "Prendre le manuel", 0, "Camionnette_Manuel");
@@ -1688,6 +1727,11 @@ public static class GameSceneBuilder
         swivelChair = FindPart(root, "Chaise_Bureau");
         var eye = new Vector3(swivelChair.position.x, 1.35f, swivelChair.position.z); // au-dessus du dossier (1,12 m)
         var look = PartBounds(root, screens[0]).center - eye;
+        // Ordre des flèches ‹ › du Support : rangée du haut puis du bas, de gauche à droite vu de la chaise
+        var right = Vector3.Cross(Vector3.up, look).normalized;
+        System.Array.Sort(screenRoots, (a, b) =>
+            Mathf.Abs(a.position.y - b.position.y) > 0.1f ? b.position.y.CompareTo(a.position.y)
+                                                         : Vector3.Dot(a.position, right).CompareTo(Vector3.Dot(b.position, right)));
 
         // Retour à la place de stationnement ; le regard du Support suit.
         root.SetPositionAndRotation(parked.GetColumn(3), parked.rotation);
@@ -2125,7 +2169,7 @@ public static class GameSceneBuilder
         var feeds = BuildBanque(env.transform, camOnlyLayer, out Vector3 spawnPoint, out Quaternion spawnRotation);
 
         // ================= CAMIONNETTE (Joueur B) — garée dans la rue de la carte =================
-        BuildCamionnette(env.transform.Find("Banque"), feeds, out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair);
+        BuildCamionnette(env.transform.Find("Banque"), feeds, out Vector3 supportEye, out Quaternion supportLook, out Transform swivelChair, out Transform[] screenRoots);
 
         // ================= RIG A : Infiltré =================
         var rigA = new GameObject("RigInfiltre", typeof(CharacterController));
@@ -2158,6 +2202,11 @@ public static class GameSceneBuilder
         SetRef(xhair, "playerCamera", camA.GetComponent<Camera>());
         SetRef(xhair, "interactButton", interactBtn.GetComponent<Button>());
         SetRef(xhair, "interactLabel", interactLabel);
+        // Lire un papier (derrière le tableau, flanc du boîtier du levier) sans déclencher l'action de l'objet
+        var zoomBtn = MakeButton(hudA.transform, "BoutonZoomer", "Zoomer", new Vector2(1, 0), new Vector2(-260, 440), new Vector2(340, 130), ColorInfo, PuzzleButton.Kind.Close, 0);
+        Object.DestroyImmediate(zoomBtn.GetComponent<PuzzleButton>());
+        zoomBtn.SetActive(false);
+        SetRef(xhair, "zoomButton", zoomBtn.GetComponent<Button>());
 
         // Panneaux de A
         var pDigi = MakePanel(hudA.transform, "digicode", "DIGICODE — BUREAU DU DIRECTEUR");
@@ -2208,8 +2257,6 @@ public static class GameSceneBuilder
         SetRef(look, "swivel", swivelChair);
 
         var hudB = MakeCanvas("HUD_Support", rigB.transform, 10);
-        var aide = MakeText(hudB.transform, "Aide", "Glissez pour tourner la tête — touchez un objet pour l'examiner", 32, new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(1500, 60));
-        aide.color = ColorTextSecondary;
 
         // Pas de panneau plein écran ici : on inspecte l'écran touché en vrai (Mode Inspection),
         // juste un petit bouton flottant pour sortir, sans cacher la vue. Chaque écran a sa propre caméra.
@@ -2219,6 +2266,9 @@ public static class GameSceneBuilder
         pCam.SetActive(false);
 
         MakeButton(pCam.transform, "BoutonQuitter", "Quitter", new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(300, 110), ColorNeutral, PuzzleButton.Kind.Close, 0);
+        // Passer directement à la caméra précédente / suivante (CameraScreenCycler), sur les bords de l'écran
+        MakeButton(pCam.transform, "CameraPrecedente", "‹", new Vector2(0f, 0.5f), new Vector2(110, 0), new Vector2(150, 220), ColorAccent, PuzzleButton.Kind.CamPrev, 0);
+        MakeButton(pCam.transform, "CameraSuivante", "›", new Vector2(1f, 0.5f), new Vector2(-110, 0), new Vector2(150, 220), ColorAccent, PuzzleButton.Kind.CamNext, 0);
 
         // Document tenu en main : pas de fond, juste de quoi le reposer
         var pHold = new GameObject("Panel_tenir", typeof(RectTransform));
@@ -2249,15 +2299,15 @@ public static class GameSceneBuilder
 
         rigB.SetActive(false);
 
-        // ================= Sortie : derrière la camionnette, avec le diamant =================
-        var exitRenderer = FindPart(env.transform.Find("Banque"), "Zone_Sortie").GetComponent<Renderer>();
-        exitRenderer.enabled = true; // bornes lues renderer actif
-        var exitBounds = exitRenderer.bounds;
-        exitRenderer.enabled = false;
-        exitBounds.Expand(new Vector3(0.6f, 4f, 0.6f)); // plan à plat : on lui donne de la hauteur
-        var exitZone = exitRenderer.gameObject.AddComponent<ExitZone>();
+        // ================= Sortie : quitter la banque avec le diamant =================
+        // Emprise de la dalle du RDC (le sous-sol est dessous), élargie de 0,6 m : il faut avoir franchi les portes.
+        var bankBounds = PartBounds(env.transform.Find("Banque"), "Dalle_Sol");
+        bankBounds.SetMinMax(new Vector3(bankBounds.min.x - 0.6f, -6f, bankBounds.min.z - 0.6f),
+                             new Vector3(bankBounds.max.x + 0.6f, 5f, bankBounds.max.z + 0.6f));
+        var exitZone = new GameObject("Sortie_Banque").AddComponent<ExitZone>();
+        exitZone.transform.SetParent(env.transform, false);
         exitZone.infiltre = rigA.transform;
-        exitZone.zone = exitBounds;
+        exitZone.bank = bankBounds;
 
         // ================= Managers =================
         var managersGame = new GameObject("_Managers");
@@ -2290,6 +2340,11 @@ public static class GameSceneBuilder
         SetRefArray(inspection, "infiltreDisable", new Object[] { fps, xhair });
         SetRef(inspection, "supportCamera", camB.transform);
         SetRefArray(inspection, "supportDisable", new Object[] { look });
+        var cycler = inspectionGo.AddComponent<CameraScreenCycler>();
+        var screenPoints = new Object[screenRoots.Length];
+        for (int i = 0; i < screenRoots.Length; i++) screenPoints[i] = screenRoots[i].Find("InspectPoint");
+        SetRefArray(cycler, "inspectPoints", screenPoints);
+        SetRefArray(cycler, "screens", screenRoots);
 
         // ================= UI partagée =================
         var ui = MakeCanvas("UI_Partage", null, 20);

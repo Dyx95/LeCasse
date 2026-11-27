@@ -1,22 +1,71 @@
 {
-  "version": 1,
-  "difficulte": "normal",
+  "version": 5,
+  "difficulte": "facile",
   "niveaux": [
-    { "id": "facile", "nom": "Facile", "chronoSec": 1200, "penaliteSec": 10, "coupureSec": 20 },
-    { "id": "normal", "nom": "Normal", "chronoSec": 900, "penaliteSec": 20, "coupureSec": 12 },
-    { "id": "difficile", "nom": "Difficile", "chronoSec": 600, "penaliteSec": 30, "coupureSec": 8 }
+    {
+      "id": "facile",
+      "nom": "Facile",
+      "chronoSec": 1200,
+      "penaliteSec": 10,
+      "coupureSec": 20
+    },
+    {
+      "id": "normal",
+      "nom": "Normal",
+      "chronoSec": 900,
+      "penaliteSec": 20,
+      "coupureSec": 12
+    },
+    {
+      "id": "difficile",
+      "nom": "Difficile",
+      "chronoSec": 600,
+      "penaliteSec": 30,
+      "coupureSec": 8
+    }
   ],
   "messages": {
     "bureau": "Bureau du directeur déverrouillé !",
     "electricite": "Électricité coupée : caméras et sécurité hors service !",
     "alarme": "Alarme désactivée !",
     "coffre": "Le coffre s'ouvre !",
-    "diamant": "Diamant récupéré ! Rejoignez la camionnette !"
+    "diamant": "Diamant récupéré ! Sortez de la banque !"
   },
   "badges": [
-    { "id": "premier_casse", "nom": "Premier casse", "description": "Gagner une partie.", "conditions": { "victoire": true } },
-    { "id": "sans_faute", "nom": "Sans faute", "description": "Gagner sans aucune erreur.", "conditions": { "victoire": true, "maxErreurs": 0 } },
-    { "id": "eclair", "nom": "Éclair", "description": "Gagner avec au moins 5 minutes d'avance.", "conditions": { "victoire": true, "minTempsRestantSec": 300 } },
-    { "id": "pros", "nom": "Professionnels", "description": "Gagner en difficulté Difficile.", "conditions": { "victoire": true, "difficulte": "difficile" } }
+    {
+      "id": "premier_casse",
+      "nom": "Premier casse",
+      "description": "Gagner une partie.",
+      "conditions": {
+        "victoire": true
+      }
+    },
+    {
+      "id": "sans_faute",
+      "nom": "Sans faute",
+      "description": "Gagner sans aucune erreur.",
+      "conditions": {
+        "victoire": true,
+        "maxErreurs": 0
+      }
+    },
+    {
+      "id": "eclair",
+      "nom": "Éclair",
+      "description": "Gagner avec au moins 5 minutes d'avance.",
+      "conditions": {
+        "victoire": true,
+        "minTempsRestantSec": 300
+      }
+    },
+    {
+      "id": "pros",
+      "nom": "Professionnels",
+      "description": "Gagner en difficulté Difficile.",
+      "conditions": {
+        "victoire": true,
+        "difficulte": "difficile"
+      }
+    }
   ]
 }

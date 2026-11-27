@@ -53,6 +53,12 @@ public class GameManager : MonoBehaviourPunCallbacks
 
     void ApplyRole(PlayerRole role)
     {
+        // Quitter d'abord l'inspection / le document tenu : sinon la caméra reste détachée et le regard figé,
+        // et le rôle quitté est bloqué sur cette action quand on y revient (Changer de rôle en test local).
+        if (InspectionController.Instance != null) InspectionController.Instance.Exit();
+        if (HeldItemViewer.Instance != null) HeldItemViewer.Instance.Release();
+        if (PuzzlePanels.Current != null) PuzzlePanels.Current.CloseAll();
+
         // On désactive l'ancien rig avant d'activer le nouveau (une seule caméra / un seul AudioListener).
         if (role == PlayerRole.Infiltre)
         {
