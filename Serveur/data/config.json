@@ -1,6 +1,6 @@
 {
-  "version": 5,
-  "difficulte": "facile",
+  "version": 2,
+  "difficulte": "normal",
   "niveaux": [
     {
       "id": "facile",
