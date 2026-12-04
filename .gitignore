@@ -116,3 +116,9 @@ InitTestScene*.unity*
 # Résultats des parties enregistrés par le serveur de données (propres à chaque machine)
 Serveur/data/parties.json
 Serveur/data/*.tmp
+
+# Builds du jeu (distribués dans les Releases GitHub, pas dans le code)
+/Jeu/
+*.exe
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+*_BurstDebugInformation_DoNotShip/
